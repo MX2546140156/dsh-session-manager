@@ -314,6 +314,16 @@ v62（当前）：**撤销改成聊天区折叠条，原会话延后删除**（�
 - **边界**：撤销前手动删掉子会话 → 轮询发现 row 不存在会清记录，原会话恢复显示；`restoreFiles=false`（不勾选回滚文件）时没有 `last-rollback.json`，撤销只回对话并给告警
 - **测试**：`test-rollback-pending.mjs` 14 条断言——登记/列表/撤销（文件回到回滚前）/重复撤销 404/清理/非法 id
 
+v63（当前）：**撤销提示的 UI 改成计划列表那种行**（用户截图反馈：浮在输入框上方的白色卡片既遮挡聊天内容、观感也不符，要求"改成计划列表那种形式"）。
+
+- **问题**：v62 用 `shell.overlay` + `position: fixed`，按 `[data-composer-input]` 的矩形往上偏移 42px——而 DSH 的输入框是浮在聊天区上的，往上挪必然盖住最后一行消息
+- **改法**：不再用浮层，改为**注入输入框卡片顶部的一行**（`[data-composer-card]` 的 firstElementChild），占据卡片内的正常流位置
+- **样式对齐官方计划/工具行**（参考 `dsh-client-ui-tool` 的 `ToolRow`：`o3BgMG_row` 的 16px 图标 + 标题 + `.sep` 圆点 + `.summary` 次要文本）：无底色、无阴影、无圆角，底部一条 `--dsw-alias-border-l2` 分隔线；标题用 `label-primary`，说明用 `label-tertiary`，右侧「撤销」用 `--dsw-alias-link` 文字按钮（hover 下划线）
+- **图标**：自绘勾选清单 SVG（`SE_CHECKLIST_SVG`），对齐官方 `IconChecklistOutlineRegular` 的观感
+- **重挂**：React 重渲染会抹掉注入节点，由 `scan()` 的 rAF 批次调用 `syncRollbackRow()` 补挂；结构只建一次，之后只更新标题文本
+- 移除了 v62 的 `RollbackBar` 组件、`shell.overlay` 注册与 `rollbackListeners`（不再需要 React 订阅）
+- 端点与状态存储不变（v62 的 `session-rollback-*`）
+
 **工作方式（用户指定）**：以后每次插件更新，用户都会**重启 DSH NEXT 验收**——改完必须提醒重启；v18/v19 用户明确授权由 agent 代为重启。
 
 ---

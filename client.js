@@ -77,43 +77,73 @@ const SE_CSS = `
 .dsh-sd-btn[aria-busy="true"] { opacity: .5; cursor: progress; }
 .dsh-sd-btn.dsh-sd-failed { color: var(--dsw-alias-state-error-primary); }
 
-/* v62：撤销回滚的折叠条（贴在输入框上方） */
-.dsh-sd-rollback-bar {
+/* v63：撤销提示——输入框卡片顶部的一行，样式对齐官方「计划列表」行
+   （工具/计划行：16px 图标 + 标题 + 圆点 + 次要说明 + 右侧文字动作，
+   无底色无阴影，仅底部一条分隔线）。 */
+.dsh-sd-rollback-row {
   box-sizing: border-box;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 6px 8px 6px 12px;
-  border-radius: 10px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  background: var(--dsw-alias-bg-layer-2);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, .12);
+  gap: 6px;
+  min-width: 0;
+  margin: 0 0 6px;
+  padding: 0 2px 6px;
+  border-bottom: 1px solid var(--dsw-alias-border-l2);
   color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: var(--dsh-content-font-size-secondary, 13px);
+  line-height: 20px;
 }
-.dsh-sd-rollback-text {
+.dsh-sd-rollback-icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  color: var(--dsw-alias-label-tertiary);
+}
+.dsh-sd-rollback-icon svg { width: 16px; height: 16px; display: block; }
+.dsh-sd-rollback-title {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--dsw-alias-label-primary);
+}
+.dsh-sd-rollback-sep {
+  flex: none;
+  width: 2px;
+  height: 2px;
+  margin: 0 2px;
+  border-radius: 1px;
+  background: var(--dsw-alias-label-caption);
+}
+.dsh-sd-rollback-note {
+  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  color: var(--dsw-alias-label-tertiary);
 }
-.dsh-sd-rollback-undo {
+.dsh-sd-rollback-action {
   flex: none;
+  margin-left: auto;
+  padding: 0 2px;
   border: none;
+  background: none;
   cursor: pointer;
-  padding: 4px 12px;
-  border-radius: 6px;
-  background: var(--dsw-alias-interactive-bg-hover);
-  color: var(--dsw-alias-label-primary);
-  font-size: 12px;
-  line-height: 18px;
+  color: var(--dsw-alias-link);
+  font: inherit;
+  font-size: var(--dsh-content-font-size-secondary, 13px);
+  line-height: 20px;
 }
-.dsh-sd-rollback-undo:hover { background: var(--dsw-alias-border-l2); }
-.dsh-sd-rollback-undo:focus-visible {
+.dsh-sd-rollback-action:hover { text-decoration: underline; text-underline-offset: 3px; }
+.dsh-sd-rollback-action:focus-visible {
   outline: 1px solid var(--dsw-alias-link);
   outline-offset: 1px;
+  border-radius: 2px;
 }
 
 /* v54：长会话回滚的进度提示（挂在 shell.overlay，不向 body 追加节点）。
@@ -948,26 +978,25 @@ window.__ModuleLoader__.load({
 <path d="M2.5 4h11M6.5 4V2.5h3V4M4 4l.7 9a1 1 0 0 0 1 .9h4.6a1 1 0 0 0 1-.9L12 4M6.5 6.8v4.4M9.5 6.8v4.4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>`
 
-    // ── 撤销回滚的折叠条（v62，A 方案）────────────────────────────────────
-    // 撤销此轮后不再立刻删除原会话：聊天区上方出现一条折叠条，用户可点「撤销」
-    // 把文件和对话一起还原；一旦在子会话里发出新消息，原会话与其文件备份永久删除。
-    // 渲染走 shell.overlay（不向 body 追加节点），位置按输入框实际位置贴上去。
+    // ── 撤销回滚的行内提示（v63）──────────────────────────────────────────
+    // v62 用的是浮在输入框上方的白色卡片，既遮住聊天内容、观感也和官方不一致。
+    // v63 改成**输入框卡片顶部的一行**，按官方「计划列表」那种列表行来做：
+    // 16px 图标 + 标题 + 圆点分隔 + 次要说明 + 右侧文字按钮，无底色、无阴影，
+    // 底部一条分隔线与输入区隔开。
+    //
+    // 为什么用 DOM 注入：官方只提供 `conversation.input.overlay`（浮层插槽），
+    // 没有"卡片内行内区域"的插槽；而这一行必须占据卡片内的正常流位置。
+    // React 重渲染会把它抹掉，因此由 scan() 的 rAF 批次负责补挂。
 
     // 模块级状态：待确认的撤销列表 + 隐藏的原会话行
     const rollbackState = { items: [], loadedAt: 0 }
-    const rollbackListeners = new Set()
     let rollbackTimer = 0
 
     function setRollbackItems(items) {
-      const before = JSON.stringify(rollbackState.items)
       rollbackState.items = items
       rollbackState.loadedAt = Date.now()
-      if (JSON.stringify(items) !== before) {
-        for (const fn of [...rollbackListeners]) {
-          try { fn() } catch { /* 隔离 */ }
-        }
-      }
       syncHiddenSessionRows(items)
+      syncRollbackRow()
     }
 
     // 隐藏原会话行（纯展示）：原会话仍保留在磁盘上，撤销或收尾后自动消失
@@ -988,60 +1017,71 @@ window.__ModuleLoader__.load({
         .join('\n')
     }
 
-    function RollbackBar() {
-      const [, setTick] = React.useState(0)
-      const [rect, setRect] = React.useState(null)
-      React.useEffect(() => {
-        const sync = () => setTick((n) => n + 1)
-        rollbackListeners.add(sync)
-        return () => { rollbackListeners.delete(sync) }
-      }, [])
-      const items = rollbackState.items
+    // 计划列表那种行的图标（勾选清单），与官方 todo 行的 IconChecklist 观感一致
+    const SE_CHECKLIST_SVG = `<svg viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+<path d="M6 4.2h7M6 8h7M6 11.8h7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+<path d="M2.1 3.9l.85.85 1.55-1.7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M2.1 7.7l.85.85 1.55-1.7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="3.3" cy="11.8" r="1.05" fill="currentColor"/>
+</svg>`
+
+    /**
+     * 把「已撤销」提示挂成输入框卡片顶部的一行（v63）。
+     * 没有待确认记录时移除该行；结构只建一次，之后只更新文案。
+     */
+    function syncRollbackRow() {
+      const card = document.querySelector('[data-composer-card]')
+      let row = document.querySelector('.dsh-sd-rollback-row')
       const currentId = currentSessionIdFromSnapshot()
-      const mine = items.find((it) => it.childId === currentId) ?? null
-      // 位置：贴住输入框上沿。只有需要显示时才测量（500ms 一次 + resize），
-      // 不用常驻 rAF——长对话下每帧 getBoundingClientRect 会拖慢主线程。
-      React.useEffect(() => {
-        if (!mine) {
-          setRect(null)
-          return undefined
-        }
-        const measure = () => {
-          const host = document.querySelector('[data-composer-input]')
-          const box = host ? host.getBoundingClientRect() : null
-          setRect(box ? { top: box.top, left: box.left, width: box.width } : null)
-        }
-        measure()
-        const id = window.setInterval(measure, 500)
-        window.addEventListener('resize', measure)
-        return () => {
-          window.clearInterval(id)
-          window.removeEventListener('resize', measure)
-        }
-      }, [mine ? mine.childId : null])
-      if (!mine || !rect) return null
+      const mine = rollbackState.items.find((it) => it.childId === currentId) ?? null
+      if (!mine || !card) {
+        if (row) row.remove()
+        return
+      }
+      if (!row) {
+        row = document.createElement('div')
+        row.className = 'dsh-sd-rollback-row'
+        row.setAttribute('role', 'status')
+        const icon = document.createElement('span')
+        icon.className = 'dsh-sd-rollback-icon'
+        icon.innerHTML = SE_CHECKLIST_SVG
+        const title = document.createElement('span')
+        title.className = 'dsh-sd-rollback-title'
+        const sep = document.createElement('span')
+        sep.className = 'dsh-sd-rollback-sep'
+        sep.setAttribute('aria-hidden', 'true')
+        const note = document.createElement('span')
+        note.className = 'dsh-sd-rollback-note'
+        note.textContent = '文件已回滚'
+        const action = document.createElement('button')
+        action.type = 'button'
+        action.className = 'dsh-sd-rollback-action'
+        action.textContent = '撤销'
+        action.addEventListener('click', (ev) => {
+          ev.preventDefault()
+          ev.stopPropagation()
+          const target = rollbackState.items.find((it) => it.childId === currentSessionIdFromSnapshot())
+          if (target) void undoRollbackAction(target)
+        })
+        row.append(icon, title, sep, note, action)
+      }
       const turn = typeof mine.turn === 'number' ? mine.turn : null
-      return h('div', {
-        className: 'dsh-sd-rollback-bar',
-        style: {
-          position: 'fixed',
-          left: `${Math.round(rect.left)}px`,
-          width: `${Math.round(rect.width)}px`,
-          top: `${Math.round(rect.top - 42)}px`,
-          zIndex: 2147482000,
-        },
-      }, [
-        h('span', { key: 'text', className: 'dsh-sd-rollback-text' },
-          turn === null
-            ? '已撤销此轮对话，文件已回滚（可撤销）'
-            : `已撤销第 ${turn} 轮及之后的对话，文件已回滚（可撤销）`),
-        h('button', {
-          key: 'undo',
-          type: 'button',
-          className: 'dsh-sd-rollback-undo',
-          onClick: (ev) => { ev.preventDefault(); ev.stopPropagation(); void undoRollbackAction(mine) },
-        }, '撤销'),
-      ])
+      const titleEl = row.querySelector('.dsh-sd-rollback-title')
+      if (titleEl) {
+        titleEl.textContent = turn === null ? '已撤销此轮对话' : `已撤销第 ${turn} 轮及之后的对话`
+      }
+      // 位置：输入区**正上方**。用「输入区在卡片里的直接子节点」当锚点，
+      // 而不是"卡片的第一个子节点"——React 重排时前者稳定、后者会来回抢位置。
+      const input = card.querySelector('[data-composer-input]')
+      let anchor = input
+      while (anchor && anchor.parentElement !== card) anchor = anchor.parentElement
+      if (anchor) {
+        if (row.nextElementSibling !== anchor || row.parentElement !== card) {
+          card.insertBefore(row, anchor)
+        }
+      } else if (row.parentElement !== card) {
+        card.appendChild(row)
+      }
     }
 
     function currentSessionIdFromSnapshot() {
@@ -2256,6 +2296,8 @@ window.__ModuleLoader__.load({
           }
           // v56：输入框可能刚挂载 → 补注重启前遗留的待发附件（无待办时立即返回）
           if (pendingSessions.size > 0) void restorePendingAttachments()
+          // v63：撤销提示行被 React 重渲染抹掉、或切换了会话 → 重新贴合当前会话
+          syncRollbackRow()
         })
       })
       observer.observe(document.body, { childList: true, subtree: true })
@@ -2301,13 +2343,9 @@ window.__ModuleLoader__.load({
           id: 'session-delete-menu',
           order: 500,
         }, DeleteSessionMenuItem))
-        // v62：撤销回滚改为聊天区上方的折叠条（不再占用会话菜单）
-        pluginCtx.slots.inject('shell.overlay', () => pluginCtx.slots.register({
-          name: 'shell.overlay',
-          id: 'session-rollback-bar',
-          order: 950,
-        }, RollbackBar))
-        // 轮询待确认的撤销：用于显示折叠条、隐藏原会话行、以及在用户发出新消息后收尾。
+        // v63：撤销提示改为输入框卡片顶部的一行（DOM 注入，由 scan 批次补挂），
+        // 不再占用 shell.overlay。
+        // 轮询待确认的撤销：用于显示这一行、隐藏原会话行、以及在用户发出新消息后收尾。
         // 没有待办时请求也很轻（一个小 JSON），但只在有记录时才保持轮询。
         pluginCtx.effect(() => {
           let stopped = false
