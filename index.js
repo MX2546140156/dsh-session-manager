@@ -383,6 +383,31 @@ function hashFileSync(file) {
   }
 }
 
+/**
+ * 把一个文件的内容存进 blob 库，返回 sha256；文件不存在/读不到返回 null。
+ *
+ * 先复制到临时文件、再算摘要并改名，保证 blob 的内容与它的名字一致——
+ * 避免"算完摘要、复制前文件又被改了"导致版本库内容错位。异常路径清理临时文件。
+ */
+function blobForFile(blobsDir, target) {
+  try {
+    if (!fs.existsSync(target) || !fs.statSync(target).isFile()) return null
+    const tmp = path.join(blobsDir, `.tmp-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`)
+    try {
+      fs.copyFileSync(target, tmp)
+      const digest = hashFileSync(tmp)
+      const blobPath = path.join(blobsDir, digest)
+      if (fs.existsSync(blobPath)) fs.rmSync(tmp, { force: true })
+      else fs.renameSync(tmp, blobPath)
+      return digest
+    } finally {
+      try { if (fs.existsSync(tmp)) fs.rmSync(tmp, { force: true }) } catch { /* 忽略 */ }
+    }
+  } catch {
+    return null
+  }
+}
+
 function recordToolCall(sessionId, event) {
   if (!sessionId || !event || event.type !== 'tool/call') return
   const data = event.data ?? {}
@@ -416,24 +441,8 @@ function recordToolCall(sessionId, event) {
   for (const target of absolute) {
     let blob = null
     try {
-      if (fs.existsSync(target) && fs.statSync(target).isFile()) {
-        // v60：不再按大小跳过。先复制到临时文件、再算摘要并改名，
-        // 保证 blob 的内容与它的名字（sha256）一致——避免"算完摘要、
-        // 复制前文件又被改了"导致版本库内容错位。
-        const blobsDir = path.join(dir, 'blobs')
-        const tmp = path.join(blobsDir, `.tmp-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`)
-        try {
-          fs.copyFileSync(target, tmp)
-          const digest = hashFileSync(tmp)
-          const blobPath = path.join(blobsDir, digest)
-          if (fs.existsSync(blobPath)) fs.rmSync(tmp, { force: true })
-          else fs.renameSync(tmp, blobPath)
-          blob = digest
-        } finally {
-          // 任何异常路径都别留下临时文件
-          try { if (fs.existsSync(tmp)) fs.rmSync(tmp, { force: true }) } catch { /* 忽略 */ }
-        }
-      }
+      // v60：不再按大小跳过；v61：抽成 blobForFile 供回滚记录复用
+      blob = blobForFile(path.join(dir, 'blobs'), target)
       const entry = { seq: event.seq, turn: data.turn, time: event.time, tool: data.name, path: target, blob }
       fs.appendFileSync(path.join(dir, 'manifest.jsonl'), JSON.stringify(entry) + '\n')
     } catch (e) {
@@ -527,9 +536,31 @@ function restoreFilesBefore(sessionId, keepSeq) {
   const manifestPath = dir ? path.join(dir, 'manifest.jsonl') : null
   const hasManifest = manifestPath !== null && fs.existsSync(manifestPath)
   if (!hasManifest) {
-    // 无快照（fork 子会话的常见情形）：走日志反向重建
+    // 无快照（fork 子会话的常见情形）：走日志反向重建。
+    // v61：同样记录"回滚前现场"，让这条路径也能撤销回滚（有会话目录时）。
+    const undoPath = dir ? path.join(dir, 'last-rollback.json') : null
+    const before = []
+    if (dir) {
+      try {
+        const blobsDir = path.join(dir, 'blobs')
+        fs.mkdirSync(blobsDir, { recursive: true })
+        if (undoPath && fs.existsSync(undoPath)) fs.rmSync(undoPath, { force: true })
+        const targets = new Set(
+          collectLogChanges(sessionId, index).filter((c) => c.seq > keepSeq).map((c) => c.path),
+        )
+        for (const target of targets) before.push({ path: target, blob: blobForFile(blobsDir, target) })
+      } catch { /* 记录失败不影响回滚本身 */ }
+    }
     const rebuilt = reverseApplyFromLog(sessionId, keepSeq, index)
-    return { ...rebuilt, source: 'log' }
+    if (dir && undoPath) {
+      try {
+        fs.writeFileSync(
+          undoPath,
+          JSON.stringify({ version: 1, at: Date.now(), keepSeq, before, consumed: [], source: 'log' }) + '\n',
+        )
+      } catch { /* 忽略 */ }
+    }
+    return { ...rebuilt, source: 'log', undoable: Boolean(dir) }
   }
   const entries = []
   for (const line of fs.readFileSync(manifestPath, 'utf8').split('\n')) {
@@ -550,6 +581,24 @@ function restoreFilesBefore(sessionId, keepSeq) {
   }
   const restored = []
   const warnings = []
+  const blobsDir = path.join(dir, 'blobs')
+  try {
+    fs.mkdirSync(blobsDir, { recursive: true })
+  } catch (e) {
+    warnings.push(`快照目录创建失败：${e.message}`)
+  }
+  // v61（B 方案）：回滚前先记下"现场"，供"撤销上次回滚"用。
+  // 只保留最近一次——每次回滚开始时丢弃上一次的撤销数据。
+  const undoPath = path.join(dir, 'last-rollback.json')
+  if (fs.existsSync(undoPath)) {
+    try {
+      fs.rmSync(undoPath, { force: true })
+    } catch { /* 忽略 */ }
+  }
+  const before = []
+  for (const target of earliest.keys()) {
+    before.push({ path: target, blob: blobForFile(blobsDir, target) })
+  }
   // 快照缺失的文件（例如 fork 继承的历史）交给日志反向重建补上
   const missing = new Set()
   for (const [target, entry] of earliest) {
@@ -583,22 +632,38 @@ function restoreFilesBefore(sessionId, keepSeq) {
   // 已消费的版本（seq > keepSeq）从账本移除；只被它们引用的 blob 一并删除，
   // history-file/ 里只保留未回滚的版本
   const keepEntries = entries.filter((e) => typeof e.seq === 'number' && e.seq <= keepSeq)
+  const consumedEntries = entries.filter((e) => typeof e.seq === 'number' && e.seq > keepSeq)
   try {
     fs.writeFileSync(
       manifestPath,
       keepEntries.map((e) => JSON.stringify(e)).join('\n') + (keepEntries.length > 0 ? '\n' : ''),
     )
+    // v61（B 方案）：把这次回滚记下来，供"撤销上次回滚"还原文件。
+    // 同时保留被消费条目的 blob，直到下一次回滚（或会话删除）才回收。
+    try {
+      fs.writeFileSync(
+        undoPath,
+        JSON.stringify({ version: 1, at: Date.now(), keepSeq, before, consumed: consumedEntries }) + '\n',
+      )
+    } catch (e) {
+      warnings.push(`记录回滚现场失败（无法撤销本次回滚）：${e.message}`)
+    }
     const referenced = new Set(keepEntries.map((e) => e.blob).filter(Boolean))
-    const blobsDir = path.join(dir, 'blobs')
+    for (const item of before) if (item.blob) referenced.add(item.blob)
+    for (const e of consumedEntries) if (e.blob) referenced.add(e.blob)
     if (fs.existsSync(blobsDir)) {
       for (const name of fs.readdirSync(blobsDir)) {
+        if (name.startsWith('.tmp-')) {
+          try { fs.rmSync(path.join(blobsDir, name), { force: true }) } catch { /* 忽略 */ }
+          continue
+        }
         if (!referenced.has(name)) fs.rmSync(path.join(blobsDir, name), { force: true })
       }
     }
   } catch (e) {
     warnings.push(`清理已消费快照失败：${e.message}`)
   }
-  return { restored, warnings }
+  return { restored, warnings, undoable: true }
 }
 
 // ── 会话日志解析（轮次信息）────────────────────────────────────────────────
@@ -1099,6 +1164,80 @@ export function apply(ctx) {
       } catch (e) {
         sendJson(res, 500, { ok: false, error: e.message })
       }
+    },
+  })
+
+  // POST /api/session-files-undo-rollback：撤销上一次文件回滚（v61，B 方案）。
+  //   body: { sessionId }
+  //
+  // 只还原**文件内容**——对话不会回退（回滚已经 fork 截断并删掉了原会话，
+  // 宿主没有"取消 fork"的 API）。数据来源是回滚时写下的
+  // `history-file/last-rollback.json`，只保留最近一次，撤销一次后即作废。
+  ctx.webServer.register({
+    kind: 'exact',
+    path: '/api/session-files-undo-rollback',
+    handler: async (req, res) => {
+      if (!isLocalOrigin(req)) {
+        sendJson(res, 403, { ok: false, error: '拒绝非本地来源的请求' })
+        return
+      }
+      let body
+      try {
+        body = await readJsonBody(req)
+      } catch (e) {
+        sendJson(res, 400, { ok: false, error: `参数错误：${e.message}` })
+        return
+      }
+      const sessionId = String(body.sessionId ?? '').trim()
+      if (!/^session-[A-Za-z0-9-]+$/.test(sessionId)) {
+        sendJson(res, 400, { ok: false, error: `sessionId 形态非法：${sessionId}` })
+        return
+      }
+      const dir = fileHistoryDir(sessionId)
+      const undoPath = dir ? path.join(dir, 'last-rollback.json') : null
+      if (!undoPath || !fs.existsSync(undoPath)) {
+        sendJson(res, 404, { ok: false, error: '没有可撤销的回滚（可能已被下一次回滚覆盖）' })
+        return
+      }
+      let record
+      try {
+        record = JSON.parse(fs.readFileSync(undoPath, 'utf8'))
+      } catch (e) {
+        sendJson(res, 500, { ok: false, error: `回滚记录损坏：${e.message}` })
+        return
+      }
+      const restored = []
+      const warnings = []
+      for (const item of Array.isArray(record?.before) ? record.before : []) {
+        const target = typeof item?.path === 'string' ? item.path : ''
+        if (!target || !path.isAbsolute(target)) {
+          warnings.push(`跳过非法路径：${target || '(空)'}`)
+          continue
+        }
+        try {
+          if (item.blob === null) {
+            // 回滚时该文件不存在 → 撤销 = 再删掉
+            if (fs.existsSync(target)) fs.rmSync(target, { force: true })
+            restored.push({ path: target, action: 'deleted' })
+            continue
+          }
+          const blobPath = path.join(dir, 'blobs', String(item.blob))
+          if (!fs.existsSync(blobPath)) {
+            warnings.push(`快照已回收，无法还原：${target}`)
+            continue
+          }
+          fs.mkdirSync(path.dirname(target), { recursive: true })
+          fs.copyFileSync(blobPath, target)
+          restored.push({ path: target, action: 'restored' })
+        } catch (e) {
+          warnings.push(`还原失败（${target}）：${e.message}`)
+        }
+      }
+      try {
+        fs.rmSync(undoPath, { force: true }) // 只能撤销一次
+      } catch { /* 忽略 */ }
+      console.log(`[dsh-session-manager] 撤销回滚 ${sessionId} keepSeq=${record?.keepSeq}: 还原=${restored.length} 告警=${warnings.length}`)
+      sendJson(res, 200, { ok: true, sessionId, keepSeq: record?.keepSeq ?? null, restored, warnings })
     },
   })
 

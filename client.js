@@ -887,7 +887,7 @@ window.__ModuleLoader__.load({
           h('span', { key: 'label', className: 'dsh-sd-check-label' }, state.checkbox.label ?? ''),
         ]) : null,
         h('div', { key: 'footer', className: 'dsh-sd-footer' }, [
-          h('button', {
+          state.hideCancel === true ? null : h('button', {
             key: 'cancel',
             type: 'button',
             className: 'dsh-sd-action',
@@ -908,6 +908,57 @@ window.__ModuleLoader__.load({
     const SE_MENU_TRASH_SVG = `<svg viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
 <path d="M2.5 4h11M6.5 4V2.5h3V4M4 4l.7 9a1 1 0 0 0 1 .9h4.6a1 1 0 0 0 1-.9L12 4M6.5 6.8v4.4M9.5 6.8v4.4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>`
+
+    // ── 撤销上次回滚（v61，B 方案）────────────────────────────────────────
+    // 回滚会把文件恢复到回滚点，但"手滑点错"时希望拿回 AI 的改动。
+    // 宿主在回滚时记录了"回滚前现场"（last-rollback.json，只保留最近一次），
+    // 这里提供入口把它还原。注意：**只还原文件，对话不会恢复**。
+    function UndoRollbackMenuItem(props) {
+      const sessionId = props.sessionId
+      const notify = (title, description) => seSetDialog({
+        title,
+        description,
+        confirmLabel: '知道了',
+        hideCancel: true,
+      })
+      return h('div', {
+        className: 'dsh-sd-menu-item',
+        role: 'menuitem',
+        tabIndex: -1,
+        onClick: async (ev) => {
+          ev.preventDefault()
+          ev.stopPropagation()
+          if (!sessionId) return
+          try {
+            const resp = await fetch('/api/session-files-undo-rollback', {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ sessionId }),
+            })
+            const json = await resp.json().catch(() => ({}))
+            if (!resp.ok || !json.ok) {
+              notify('撤销上次回滚', json.error || `请求失败：HTTP ${resp.status}`)
+              return
+            }
+            const count = Array.isArray(json.restored) ? json.restored.length : 0
+            const warn = Array.isArray(json.warnings) ? json.warnings.length : 0
+            notify(
+              '撤销上次回滚',
+              `已还原 ${count} 个文件${warn > 0 ? `（${warn} 条告警）` : ''}。\n注意：对话不会恢复，只还原文件内容。`,
+            )
+          } catch (e) {
+            notify('撤销上次回滚', `请求失败：${e && e.message ? e.message : e}`)
+          }
+        },
+      }, [
+        h('span', {
+          key: 'icon',
+          className: 'dsh-sd-menu-icon',
+          dangerouslySetInnerHTML: { __html: SE_RESTORE_SVG },
+        }),
+        h('span', { key: 'label' }, '撤销上次回滚'),
+      ])
+    }
 
     function DeleteSessionMenuItem(props) {
       const sessionId = props.sessionId
@@ -2053,6 +2104,12 @@ window.__ModuleLoader__.load({
           id: 'session-delete-menu',
           order: 500,
         }, DeleteSessionMenuItem))
+        // v61：撤销上次回滚（只还原文件，对话不回退）
+        pluginCtx.slots.inject('sidebar.workspaces.session.menu.item', () => pluginCtx.slots.register({
+          name: 'sidebar.workspaces.session.menu.item',
+          id: 'session-undo-rollback',
+          order: 510,
+        }, UndoRollbackMenuItem))
         pluginCtx.slots.inject('shell.overlay', () => pluginCtx.slots.register({
           name: 'shell.overlay',
           id: 'session-delete-confirm',

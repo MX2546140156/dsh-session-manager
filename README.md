@@ -2,7 +2,7 @@
 
 DSH（DeepSeek Harness）桌面版的会话管理插件：**永久删除会话、编辑重发、撤销回滚**，并给 AI 改过的文件建立 git 式快照——回滚对话时文件一并还原。
 
-- 当前版本：**v1.0.11**（插件内部迭代号 v60）
+- 当前版本：**v1.0.12**（插件内部迭代号 v61）
 - 目标平台：DSH 0.2.x（DeepSeek Harness 桌面版）
 - 无第三方依赖、不联网、无用户配置项
 - 逐版本的完整来龙去脉与踩坑记录见同目录 [`HANDOFF.md`](HANDOFF.md)
@@ -39,7 +39,15 @@ DSH（DeepSeek Harness）桌面版的会话管理插件：**永久删除会话�
 
 > 消息操作行按钮顺序：`[复制] [↺撤销] [✏️编辑] [🗑删除]`。应用在该位置没有插槽，靠 DOM 注入实现。
 
-### 5. 文件快照（git 式）
+### 5. 撤销上次回滚（误操作兜底）
+
+会话行「…」菜单 → **撤销上次回滚**：把文件恢复到**回滚之前**的样子。
+
+- 回滚时会先记下"现场"（每个被还原文件的回滚前内容），所以点错了能拿回来
+- **只还原文件内容，对话不会恢复**（回滚已经 fork 截断并删掉原会话，宿主没有"取消 fork"的 API）
+- 只保留**最近一次**：再回滚一次就覆盖上一次的撤销数据；撤销一次后记录作废
+
+### 6. 文件快照（git 式）
 
 - AI 每次要修改文件（`write` / `edit` / `str_replace_editor`）时，插件先把文件的**改前内容**快照存档
 - 快照存放在 `<会话目录>/history-file/`（manifest 记账 + 按内容哈希去重的版本库），随会话删除自动清理
@@ -81,7 +89,8 @@ DSH（DeepSeek Harness）桌面版的会话管理插件：**永久删除会话�
 |---|---|
 | `POST /api/session-delete` | 永久删除：①删目录（失败则**中止**，不摘登记）→ ②registry 收尾 → ③补发 `api-session/removed` → ④兜底清 workspace.json → ⑤清投影 |
 | `POST /api/session-turn-info` | 读某轮的用户消息/附件/轮前边界（fork 截断点 `beforeSeq`）+ 受影响文件清单 |
-| `POST /api/session-files-restore` | 把文件恢复到 `keepSeq` 时刻：优先快照账本，缺快照时用日志反向重建 |
+| `POST /api/session-files-restore` | 把文件恢复到 `keepSeq` 时刻：优先快照账本，缺快照时用日志反向重建；同时记录"回滚前现场" |
+| `POST /api/session-files-undo-rollback` | 撤销上一次回滚：按"回滚前现场"把文件还原（**只还原文件，对话不回退**） |
 | `POST /api/session-history-carry` | fork 后把父会话快照账本结转给子会话（**删父会话前必须做**） |
 | `POST /api/session-attachment` | 按 `sha256:` id 读回附件原字节（base64），读后重算摘要校验 |
 | `POST /api/session-attach` | 把「磁盘上有、没登记」的会话补登记进工作区（防「未分组」stray） |
@@ -90,7 +99,7 @@ DSH（DeepSeek Harness）桌面版的会话管理插件：**永久删除会话�
 
 | 数据 | 位置 |
 |---|---|
-| 文件快照 | `%USERPROFILE%\.dsh\sessions\<项目编码>\<会话ID>\history-file\`<br>`manifest.jsonl` 每行 `{seq,turn,time,tool,path,blob}`；`blobs/<sha256>` 是改前内容，按内容哈希去重；`blob:null` = 改前文件不存在（AI 新建，回滚即删除） |
+| 文件快照 | `%USERPROFILE%\.dsh\sessions\<项目编码>\<会话ID>\history-file\`<br>`manifest.jsonl` 每行 `{seq,turn,time,tool,path,blob}`；`blobs/<sha256>` 是改前内容，按内容哈希去重；`blob:null` = 改前文件不存在（AI 新建，回滚即删除）<br>`last-rollback.json` = 最近一次回滚的"回滚前现场"（`before` 每项 `{path, blob}`）+ 被消费的账本条目，供撤销回滚 |
 | 附件对象 | `%USERPROFILE%\.dsh\attachments\v1\{objects,file-objects}\<ab>\<sha256>`（官方内容寻址，只读） |
 | 工作区登记 | `%USERPROFILE%\.dsh\storages\workspace.json`（**只经 workspaceRegistry 服务改，绝不直写**） |
 | 会话草稿（官方） | 浏览器 `localStorage` 的 `dsh.conversation.<会话ID>` = `{draft, view, viewRequest}`，**只有文本、没有附件** |
@@ -152,6 +161,7 @@ DSH（DeepSeek Harness）桌面版的会话管理插件：**永久删除会话�
 | v58 | 修复「回填后图片翻倍」：注入收敛为单一出口 + 在途锁 + 派发前二次确认 |
 | v59 | 修复「纯图片消息发出后又切回被重复回填」：以会话 `updatedAt` 作哨兵判断草稿是否已发出 |
 | v60 | 限制对齐官方：图片 20 张 / 20MB / 200MB 总量（原自定 10 个 / 8MB）；源文件快照取消 8MB 上限（改分块摘要 + 复制，避免大文件整个读进内存） |
+| v61 | 误操作兜底：回滚时记录"回滚前现场"，新增「撤销上次回滚」（会话菜单）与 `/api/session-files-undo-rollback`；被消费的账本与 blob 保留到下一次回滚 |
 
 ---
 
@@ -181,11 +191,12 @@ DSH（DeepSeek Harness）桌面版的会话管理插件：**永久删除会话�
 4. 附件限制**对齐官方**：图片单张 20 MB、单条最多 20 张、总量 200 MB（`maxImageBytes` / `maxImagesPerMessage` / `maxMessageImageBytes` 默认值）；普通文件单件 200 MB 防护上限。
 5. 快照按**内容哈希**命名存在 `history-file/blobs/` 里（不落地成同名文件，也不写入工作区），对应关系看 `manifest.jsonl` 的 `path`；`blob:null` 表示改前文件不存在。
 6. **v55 之前已随 fork 丢失的历史备份无法找回**；v55 起不再发生。
-7. 极罕见的「幽灵行」：被删会话若在宿主内存中仍 live，重连后可能回显，重启即清（宿主未提供移除 live 会话的公开 API）。
-8. **「未分组」分组默认隐藏**（`SE_HIDE_UNGROUPED` 开关在 `client.js`）：它装的是官方创建路径漏登记的 stray，隐藏是纯展示、不删数据；组内会话仍在磁盘上。
-9. 界面文案中文硬编码（插件列表的标题/描述有中英双语）。
-10. 长会话回滚的 fork 重建耗时（1~3 秒级）是官方成本，插件只能给进度提示。
-11. 待发附件的跨重启恢复依赖附件对象仍在磁盘（`attachments/v1`）；若被外部清理，重启后只少那个附件、不阻断发送。
+7. **回滚只能撤销一次，且只覆盖文件**：`last-rollback.json` 只保留最近一次回滚的现场，撤销一次后作废；对话不会回退（回滚已 fork 截断原会话）。回滚产生的旧版本 blob 会保留到下一次回滚或会话删除，因此磁盘占用略高于"立即回收"。
+8. 极罕见的「幽灵行」：被删会话若在宿主内存中仍 live，重连后可能回显，重启即清（宿主未提供移除 live 会话的公开 API）。
+9. **「未分组」分组默认隐藏**（`SE_HIDE_UNGROUPED` 开关在 `client.js`）：它装的是官方创建路径漏登记的 stray，隐藏是纯展示、不删数据；组内会话仍在磁盘上。
+10. 界面文案中文硬编码（插件列表的标题/描述有中英双语）。
+11. 长会话回滚的 fork 重建耗时（1~3 秒级）是官方成本，插件只能给进度提示。
+12. 待发附件的跨重启恢复依赖附件对象仍在磁盘（`attachments/v1`）；若被外部清理，重启后只少那个附件、不阻断发送。
 
 ---
 

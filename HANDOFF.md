@@ -293,6 +293,16 @@ v60（当前）：**限制对齐官方**（用户质疑"为什么是 8MB、为�
 - **文档**：README/INSTALL 的参数表与已知限制同步（含"超大文件快照会占用等量磁盘"的新边界）
 - 注意：HANDOFF 里 v19/v21/v51 段落中的 "8MB/10 个" 是**历史记录**，保留不改
 
+v61（当前）：**回滚可撤销（B 方案）**。起因：用户问"快照是不是 git 形式"，核对后发现回滚是**破坏性**的——`seq > keepSeq` 的账本条目与只被它们引用的 blob 当场删除，回滚错了没法找回（git 有 reflog，这里没有）。
+
+- **B 方案**：只保留**最近一次**回滚的撤销数据，覆盖"手滑点错"这个最常见场景，成本几乎为零
+- **记录现场**：`restoreFilesBefore` 在改动文件**之前**，对每个将被还原的路径调用 `blobForFile()` 把**当前内容**存成 blob（文件不存在记 `null`），连同被消费的账本条目写进 `history-file/last-rollback.json`（`{version, at, keepSeq, before:[{path,blob}], consumed:[...]}`）。无快照走日志反推的路径（fork 子会话常见）也补了同样的记录
+- **保留 blob**：回滚时的 GC 现在把 `keepEntries ∪ before ∪ consumed` 引用的 blob 都留下，只清真正无引用的；顺带清理 `.tmp-` 残留
+- **撤销入口**：`POST /api/session-files-undo-rollback {sessionId}` 按 `before` 还原（`blob:null` → 删除文件），撤销后立即删除记录（只能撤一次）；客户端加在会话行「…」菜单「撤销上次回滚」（`sidebar.workspaces.session.menu.item` order 510），结果用自建对话框提示（新增 `hideCancel` 支持单按钮提示框）
+- **语义边界**：只还原文件，**对话不回退**——回滚已 fork 截断并删掉原会话，宿主没有"取消 fork"的 API；这一点在对话框文案和文档里都写明
+- **重构**：`recordToolCall` 里"复制到临时文件→算摘要→改名"的逻辑抽成 `blobForFile()`，快照与回滚记录共用
+- **测试**：`test-undo-rollback.mjs` 15 条断言——回滚到 v1、现场记录含 v3、blob 保留、撤销回 v3、重复撤销 404、新建文件"回滚删除/撤销恢复"、新回滚覆盖旧记录
+
 **工作方式（用户指定）**：以后每次插件更新，用户都会**重启 DSH NEXT 验收**——改完必须提醒重启；v18/v19 用户明确授权由 agent 代为重启。
 
 ---
