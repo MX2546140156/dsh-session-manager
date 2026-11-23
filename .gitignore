@@ -1,0 +1,13 @@
+# 依赖与构建产物
+node_modules/
+dist/
+*.zip
+*.7z
+
+# 系统/编辑器杂项
+Thumbs.db
+.DS_Store
+*.log
+
+# 本地临时文件
+*.tmp

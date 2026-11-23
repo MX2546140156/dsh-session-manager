@@ -1,0 +1,4 @@
+{
+  "title": "Session Manager",
+  "description": "Delete sessions from the sidebar; edit-and-resend or undo any user message, with automatic file snapshots restored on rollback."
+}

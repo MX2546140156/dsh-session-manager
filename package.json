@@ -1,0 +1,38 @@
+{
+  "name": "dsh-session-manager",
+  "version": "1.0.10",
+  "private": true,
+  "type": "module",
+  "description": "会话管理：侧栏永久删除会话；用户消息可编辑重发与撤销回滚，AI 改过的文件自动快照、回滚时一并还原",
+  "license": "MIT",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "icon.svg",
+    "locale/*.json",
+    "README.md",
+    "INSTALL.md"
+  ],
+  "icon": "./icon.svg",
+  "meta": {
+    "title": "会话管理",
+    "description": "删除会话、编辑重发、撤销回滚，文件改动自动快照可还原"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": []
+    }
+  }
+}
