@@ -303,6 +303,17 @@ v61（当前）：**回滚可撤销（B 方案）**。起因：用户问"快照�
 - **重构**：`recordToolCall` 里"复制到临时文件→算摘要→改名"的逻辑抽成 `blobForFile()`，快照与回滚记录共用
 - **测试**：`test-undo-rollback.mjs` 15 条断言——回滚到 v1、现场记录含 v3、blob 保留、撤销回 v3、重复撤销 404、新建文件"回滚删除/撤销恢复"、新回滚覆盖旧记录
 
+v62（当前）：**撤销改成聊天区折叠条，原会话延后删除**（用户要求："撤销操作后直接把撤销对话内容折叠起来，直到发起新对话彻底删除文件和对话，不用新增撤销菜单，在折叠处放撤销按钮"）。
+
+- **A 方案**：撤销此轮不再立刻删原会话。fork 出子会话并切过去后，**原会话保留**（侧栏里用 CSS 隐藏它的行），聊天区上方出现折叠条：`已撤销第 N 轮及之后的对话，文件已回滚（可撤销）` + 「撤销」按钮
+- **收尾（永久删除）**：在子会话里发出新消息时，原会话与其 `history-file` 一并删除。判据仍是 `updatedAt = max(createdAt, lastPromptAt)`——`lastPromptAt` 只在用户提交消息时推进，所以 `updatedAt > 登记时刻 at + 250ms` 即"已发出"
+- **撤销**：`POST /api/session-rollback-undo {childId}` 按**原会话**的 `last-rollback.json` 还原文件 → 客户端 `openSession(originalId)` → 删除子会话 → 刷新状态（折叠条消失、原会话行重新出现）
+- **状态存储**：`~/.dsh/storages/session-manager-rollback.json` = `{ [childId]: { originalId, keepSeq, turn, at } }`；新端点 `session-rollback-begin / -list / -clear / -undo`
+- **客户端**：`RollbackBar`（`shell.overlay` order 950）按输入框实际位置贴在上面（500ms 量一次 + resize，不用常驻 rAF）；`refreshRollbackState()` 轮询（有待办 1.5s、否则 6s），同时负责隐藏原会话行与收尾判断。**移除了 v61 的会话菜单项**（`UndoRollbackMenuItem`），`hideCancel` 仍保留给提示框用
+- **重构**：把 v61 端点里的还原逻辑抽成 `applyLastRollback(dir)`，`session-files-undo-rollback` 与 `session-rollback-undo` 共用
+- **边界**：撤销前手动删掉子会话 → 轮询发现 row 不存在会清记录，原会话恢复显示；`restoreFiles=false`（不勾选回滚文件）时没有 `last-rollback.json`，撤销只回对话并给告警
+- **测试**：`test-rollback-pending.mjs` 14 条断言——登记/列表/撤销（文件回到回滚前）/重复撤销 404/清理/非法 id
+
 **工作方式（用户指定）**：以后每次插件更新，用户都会**重启 DSH NEXT 验收**——改完必须提醒重启；v18/v19 用户明确授权由 agent 代为重启。
 
 ---

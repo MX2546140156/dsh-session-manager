@@ -1,6 +1,6 @@
 # 会话管理插件（dsh-session-manager）安装与配置说明
 
-> 适用版本：插件 v1.0.12 ｜ DSH（DeepSeek Harness）0.2.x
+> 适用版本：插件 v1.0.13 ｜ DSH（DeepSeek Harness）0.2.x
 > 包名 `dsh-session-manager`，界面显示名「会话管理 / Session Manager」
 
 ---
@@ -111,7 +111,7 @@
 | 普通文件附件 | 单件 200 MB 防护上限（官方对非图片文件无硬限制） | `client.js` `SE_FILE_MAX_BYTES` |
 | 附件回填读取上限 | 200 MB | `index.js` `ATTACHMENT_READ_LIMIT` |
 | 被快照的工具 | `str_replace_editor`、`write`、`edit` | `index.js` `FILE_TOOL_PATHS` |
-| 插件 HTTP 路由 | `POST /api/session-delete`<br>`POST /api/session-attach`<br>`POST /api/session-attachment`<br>`POST /api/session-history-carry`<br>`POST /api/session-files-restore`<br>`POST /api/session-files-undo-rollback`<br>`POST /api/session-turn-info` | `index.js` |
+| 插件 HTTP 路由 | `POST /api/session-delete`<br>`POST /api/session-attach`<br>`POST /api/session-attachment`<br>`POST /api/session-history-carry`<br>`POST /api/session-files-restore`<br>`POST /api/session-rollback-begin` / `-list` / `-undo` / `-clear`<br>`POST /api/session-files-undo-rollback`<br>`POST /api/session-turn-info` | `index.js` |
 
 > 路由只监听本机（localhost/127.0.0.1 等），供插件自己的客户端调用，普通用户无需关心。
 
@@ -126,7 +126,8 @@
   - **备份不写进工作区**，也不落地成同名文件——按内容哈希命名，对应关系看 manifest 的 `path`
   - **随会话删除自动清理**，不占额外空间
   - **回滚/编辑重发不会丢备份**（v55）：这些操作 fork 出新会话后，插件会把原会话的账本结转过来（`/api/session-history-carry`，另挂 `session/created` 钩子覆盖官方「分支」按钮）
-  - `last-rollback.json`（v61）：最近一次回滚的"回滚前现场"（`before: [{path, blob}]`）与被消费的账本条目，供会话菜单「撤销上次回滚」使用；只保留最近一次，撤销一次后作废
+  - `last-rollback.json`（v61/v62）：最近一次回滚的"回滚前现场"（`before: [{path, blob}]`）与被消费的账本条目；折叠条上的「撤销」用它还原文件，只保留最近一次
+- **待确认的撤销**（v62）：`%USERPROFILE%\.dsh\storages\session-manager-rollback.json` = `{ [childId]: { originalId, keepSeq, turn, at } }`。撤销此轮后原会话先保留，登记在这里；在子会话发出新消息（`updatedAt` 越过 `at`）后，原会话与其文件备份永久删除
 - **会话草稿**（撤销后预填输入框用）：浏览器 `localStorage` 的 `dsh.conversation.<sessionId>`，由 DSH 自身管理
 - **待发附件**（v56，撤销后回填的图片/文件）：浏览器 `localStorage` 的 `dsh-session-manager.pendingAttachments.<sessionId>`，只存附件 id 与原文文本；重启后输入框挂载时按 id 读回字节重新注入，正式发出后自动删除。附件对象本身在 `%USERPROFILE%\.dsh\attachments\v1\`
 - **旧版本残留**：v23 之前快照在 `%USERPROFILE%\.dsh\file-history`，插件启动时会自动删掉这个旧目录
@@ -152,15 +153,15 @@
 3. **快照只覆盖插件启用之后的活动**：装插件之前的会话没有历史可回滚。
 4. **只快照绝对路径**：工具用相对路径时跳过。
 5. **超大文件的快照会占用磁盘**：源文件快照不设大小上限（v60 起），所以改动几百 MB 的产物文件时，`history-file/blobs/` 也会存下同等大小的副本；回滚后只保留未消费的版本，删会话时整目录一起清掉。
-6. **撤销回滚只能做一次，且只还原文件**（v61）：`last-rollback.json` 只保留最近一次回滚的现场，撤销一次后作废，再回滚一次会覆盖它；**对话不会恢复**（回滚已 fork 截断并删除原会话）。
-6. **附件回填的边界**（v51）：编辑重发与撤销会把原消息的图片/文件一并带回（图片经宿主读回原字节、重发时重新内联）。但附件对象若已被 DSH 清理或损坏（摘要校验不过），该附件会被跳过——只少这一个附件，不会阻断编辑。
-7. **删除当前打开的会话**：会自动在同一项目里新建空白会话并切过去（窗口不残留已删内容）。
-8. **极罕见的“幽灵行”**：若被删会话在本次运行中仍被宿主内存视为 live，重连后全量拉取可能带回该行，重启即清（宿主未提供移除 live 会话的公开 API，插件无法强制处理）。
-9. 插件**界面文案为中文硬编码**（英文界面下按钮的 tooltip 等仍是中文；插件列表的标题/描述有中英双语）。
-10. **「未分组」分组被隐藏**（v50）：这是官方的兜底分组，装的是「磁盘上有、却没登记进任何工作区」的游离会话。插件把它连组头一起隐藏，**不删任何数据**；这些会话文件仍在 `%USERPROFILE%\.dsh\sessions\` 下。要恢复显示，把 `client.js` 里的 `SE_HIDE_UNGROUPED` 改成 `false` 再重启。
-11. **会话登记兜底不是万能**：新建/分叉后插件会补一次 `attachSession`，但若会话的 cwd 根本没有对应的工作区记录（例如在 `C:\Users\MX\.dsh\profiles\desktop` 里开的会话），只能记日志提醒，不会凭空创建文件夹。
-12. **备份随会话走，不落地到工作区**：`history-file/` 在会话目录里，`blobs/` 用内容哈希命名，所以你**不会**在项目文件夹里看到备份文件。需要查看具体版本时看 `manifest.jsonl`（含 `path`），或改用插件提供的版本浏览器（见 HANDOFF 下一步方向）。
-13. **v55 之前的会话历史无法追溯备份**：fork 子会话的账本此前不会结转，所以老会话里「继承来的那部分历史」没有备份，回滚时只能靠日志反推（`write` 覆盖的文件无法还原）。**从 v55 起不再发生**，但已经丢掉的历史备份无法找回。
+6. **撤销回滚的窗口只到"发出下一条消息"为止**（v62）：撤销此轮后原会话先保留（侧栏隐藏），聊天区上方折叠条提供「撤销」；一旦在子会话里发出新消息，原会话与其文件备份**立即永久删除**，折叠条消失。`last-rollback.json` 只保留最近一次回滚的现场。
+7. **附件回填的边界**（v51）：编辑重发与撤销会把原消息的图片/文件一并带回（图片经宿主读回原字节、重发时重新内联）。但附件对象若已被 DSH 清理或损坏（摘要校验不过），该附件会被跳过——只少这一个附件，不会阻断编辑。
+8. **删除当前打开的会话**：会自动在同一项目里新建空白会话并切过去（窗口不残留已删内容）。
+9. **极罕见的“幽灵行”**：若被删会话在本次运行中仍被宿主内存视为 live，重连后全量拉取可能带回该行，重启即清（宿主未提供移除 live 会话的公开 API，插件无法强制处理）。
+10. 插件**界面文案为中文硬编码**（英文界面下按钮的 tooltip 等仍是中文；插件列表的标题/描述有中英双语）。
+11. **「未分组」分组被隐藏**（v50）：这是官方的兜底分组，装的是「磁盘上有、却没登记进任何工作区」的游离会话。插件把它连组头一起隐藏，**不删任何数据**；这些会话文件仍在 `%USERPROFILE%\.dsh\sessions\` 下。要恢复显示，把 `client.js` 里的 `SE_HIDE_UNGROUPED` 改成 `false` 再重启。
+12. **会话登记兜底不是万能**：新建/分叉后插件会补一次 `attachSession`，但若会话的 cwd 根本没有对应的工作区记录（例如在 `C:\Users\MX\.dsh\profiles\desktop` 里开的会话），只能记日志提醒，不会凭空创建文件夹。
+13. **备份随会话走，不落地到工作区**：`history-file/` 在会话目录里，`blobs/` 用内容哈希命名，所以你**不会**在项目文件夹里看到备份文件。需要查看具体版本时看 `manifest.jsonl`（含 `path`），或改用插件提供的版本浏览器（见 HANDOFF 下一步方向）。
+14. **v55 之前的会话历史无法追溯备份**：fork 子会话的账本此前不会结转，所以老会话里「继承来的那部分历史」没有备份，回滚时只能靠日志反推（`write` 覆盖的文件无法还原）。**从 v55 起不再发生**，但已经丢掉的历史备份无法找回。
 
 ---
 

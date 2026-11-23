@@ -666,6 +666,90 @@ function restoreFilesBefore(sessionId, keepSeq) {
   return { restored, warnings, undoable: true }
 }
 
+/**
+ * 按 `history-file/last-rollback.json` 把文件还原到"回滚之前"的样子。
+ * 只还原文件内容；调用方决定是否同时删除记录。
+ *
+ * @returns {{restored:Array, warnings:Array, keepSeq:number|null}}
+ */
+function applyLastRollback(dir) {
+  const restored = []
+  const warnings = []
+  const undoPath = dir ? path.join(dir, 'last-rollback.json') : null
+  if (!undoPath || !fs.existsSync(undoPath)) {
+    return { restored, warnings, keepSeq: null, missing: true }
+  }
+  let record
+  try {
+    record = JSON.parse(fs.readFileSync(undoPath, 'utf8'))
+  } catch (e) {
+    return { restored, warnings: [`回滚记录损坏：${e.message}`], keepSeq: null, missing: false }
+  }
+  for (const item of Array.isArray(record?.before) ? record.before : []) {
+    const target = typeof item?.path === 'string' ? item.path : ''
+    if (!target || !path.isAbsolute(target)) {
+      warnings.push(`跳过非法路径：${target || '(空)'}`)
+      continue
+    }
+    try {
+      if (item.blob === null) {
+        // 回滚时该文件不存在 → 撤销 = 再删掉
+        if (fs.existsSync(target)) fs.rmSync(target, { force: true })
+        restored.push({ path: target, action: 'deleted' })
+        continue
+      }
+      const blobPath = path.join(dir, 'blobs', String(item.blob))
+      if (!fs.existsSync(blobPath)) {
+        warnings.push(`快照已回收，无法还原：${target}`)
+        continue
+      }
+      fs.mkdirSync(path.dirname(target), { recursive: true })
+      fs.copyFileSync(blobPath, target)
+      restored.push({ path: target, action: 'restored' })
+    } catch (e) {
+      warnings.push(`还原失败（${target}）：${e.message}`)
+    }
+  }
+  try {
+    fs.rmSync(undoPath, { force: true }) // 只能撤销一次
+  } catch { /* 忽略 */ }
+  return { restored, warnings, keepSeq: record?.keepSeq ?? null, missing: false }
+}
+
+// ── 待确认的撤销（v62，A 方案）────────────────────────────────────────────
+//
+// 「撤销此轮」不再立刻删除原会话：fork 出子会话后，原会话先留着，聊天区上方
+// 出现一条折叠条，用户可以点「撤销」把文件和对话一起还原。
+// 用户一旦在子会话里发出新消息，原会话（含它的文件备份）就**永久删除**。
+//
+// 状态存 `~/.dsh/storages/session-manager-rollback.json`：{ [childId]: {...} }
+
+function rollbackPendingFile() {
+  return path.join(dshHome(), 'storages', 'session-manager-rollback.json')
+}
+
+function readRollbackPending() {
+  try {
+    const raw = fs.readFileSync(rollbackPendingFile(), 'utf8')
+    const parsed = JSON.parse(raw)
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}
+  } catch {
+    return {}
+  }
+}
+
+function writeRollbackPending(map) {
+  const file = rollbackPendingFile()
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.writeFileSync(file, JSON.stringify(map, null, 2) + '\n')
+    return true
+  } catch (e) {
+    console.warn('[dsh-session-manager] 待确认撤销状态写入失败：', e.message)
+    return false
+  }
+}
+
 // ── 会话日志解析（轮次信息）────────────────────────────────────────────────
 //
 // 会话日志是多帧 zstd：头一帧、事件一帧（可多帧）。按魔数 28 B5 2F FD 切帧
@@ -1194,50 +1278,151 @@ export function apply(ctx) {
         return
       }
       const dir = fileHistoryDir(sessionId)
-      const undoPath = dir ? path.join(dir, 'last-rollback.json') : null
-      if (!undoPath || !fs.existsSync(undoPath)) {
+      const result = applyLastRollback(dir)
+      if (result.missing) {
         sendJson(res, 404, { ok: false, error: '没有可撤销的回滚（可能已被下一次回滚覆盖）' })
         return
       }
-      let record
-      try {
-        record = JSON.parse(fs.readFileSync(undoPath, 'utf8'))
-      } catch (e) {
-        sendJson(res, 500, { ok: false, error: `回滚记录损坏：${e.message}` })
+      console.log(`[dsh-session-manager] 撤销回滚 ${sessionId} keepSeq=${result.keepSeq}: 还原=${result.restored.length} 告警=${result.warnings.length}`)
+      sendJson(res, 200, { ok: true, sessionId, ...result })
+    },
+  })
+
+  // POST /api/session-rollback-begin：登记"撤销此轮后待确认"的状态（v62）。
+  //   body: { childId, originalId, keepSeq, turn }
+  // 客户端 fork 出子会话后调用。原会话先保留，聊天区上方出现折叠条。
+  ctx.webServer.register({
+    kind: 'exact',
+    path: '/api/session-rollback-begin',
+    handler: async (req, res) => {
+      if (!isLocalOrigin(req)) {
+        sendJson(res, 403, { ok: false, error: '拒绝非本地来源的请求' })
         return
       }
-      const restored = []
-      const warnings = []
-      for (const item of Array.isArray(record?.before) ? record.before : []) {
-        const target = typeof item?.path === 'string' ? item.path : ''
-        if (!target || !path.isAbsolute(target)) {
-          warnings.push(`跳过非法路径：${target || '(空)'}`)
-          continue
-        }
-        try {
-          if (item.blob === null) {
-            // 回滚时该文件不存在 → 撤销 = 再删掉
-            if (fs.existsSync(target)) fs.rmSync(target, { force: true })
-            restored.push({ path: target, action: 'deleted' })
-            continue
-          }
-          const blobPath = path.join(dir, 'blobs', String(item.blob))
-          if (!fs.existsSync(blobPath)) {
-            warnings.push(`快照已回收，无法还原：${target}`)
-            continue
-          }
-          fs.mkdirSync(path.dirname(target), { recursive: true })
-          fs.copyFileSync(blobPath, target)
-          restored.push({ path: target, action: 'restored' })
-        } catch (e) {
-          warnings.push(`还原失败（${target}）：${e.message}`)
+      let body
+      try {
+        body = await readJsonBody(req)
+      } catch (e) {
+        sendJson(res, 400, { ok: false, error: `参数错误：${e.message}` })
+        return
+      }
+      const childId = String(body.childId ?? '').trim()
+      const originalId = String(body.originalId ?? '').trim()
+      for (const id of [childId, originalId]) {
+        if (!/^session-[A-Za-z0-9-]+$/.test(id)) {
+          sendJson(res, 400, { ok: false, error: `sessionId 形态非法：${id}` })
+          return
         }
       }
+      const keepSeq = Number.isFinite(Number(body.keepSeq)) ? Number(body.keepSeq) : null
+      const turn = Number.isFinite(Number(body.turn)) ? Number(body.turn) : null
+      const map = readRollbackPending()
+      map[childId] = { originalId, keepSeq, turn, at: Date.now() }
+      writeRollbackPending(map)
+      sendJson(res, 200, { ok: true, childId, originalId })
+    },
+  })
+
+  // POST /api/session-rollback-list：列出所有待确认的撤销（客户端据此显示折叠条、
+  // 隐藏原会话行，并在用户发出新消息后收尾）。
+  ctx.webServer.register({
+    kind: 'exact',
+    path: '/api/session-rollback-list',
+    handler: async (req, res) => {
+      if (!isLocalOrigin(req)) {
+        sendJson(res, 403, { ok: false, error: '拒绝非本地来源的请求' })
+        return
+      }
+      const map = readRollbackPending()
+      const items = Object.entries(map).map(([childId, v]) => ({
+        childId,
+        originalId: v?.originalId ?? null,
+        keepSeq: v?.keepSeq ?? null,
+        turn: v?.turn ?? null,
+        at: v?.at ?? null,
+      }))
+      sendJson(res, 200, { ok: true, items })
+    },
+  })
+
+  // POST /api/session-rollback-clear：清掉某条待确认状态（收尾后调用）。
+  //   body: { childId }
+  ctx.webServer.register({
+    kind: 'exact',
+    path: '/api/session-rollback-clear',
+    handler: async (req, res) => {
+      if (!isLocalOrigin(req)) {
+        sendJson(res, 403, { ok: false, error: '拒绝非本地来源的请求' })
+        return
+      }
+      let body
       try {
-        fs.rmSync(undoPath, { force: true }) // 只能撤销一次
-      } catch { /* 忽略 */ }
-      console.log(`[dsh-session-manager] 撤销回滚 ${sessionId} keepSeq=${record?.keepSeq}: 还原=${restored.length} 告警=${warnings.length}`)
-      sendJson(res, 200, { ok: true, sessionId, keepSeq: record?.keepSeq ?? null, restored, warnings })
+        body = await readJsonBody(req)
+      } catch (e) {
+        sendJson(res, 400, { ok: false, error: `参数错误：${e.message}` })
+        return
+      }
+      const childId = String(body.childId ?? '').trim()
+      if (!/^session-[A-Za-z0-9-]+$/.test(childId)) {
+        sendJson(res, 400, { ok: false, error: `sessionId 形态非法：${childId}` })
+        return
+      }
+      const map = readRollbackPending()
+      const existed = Object.prototype.hasOwnProperty.call(map, childId)
+      if (existed) {
+        delete map[childId]
+        writeRollbackPending(map)
+      }
+      sendJson(res, 200, { ok: true, childId, existed })
+    },
+  })
+
+  // POST /api/session-rollback-undo：撤销这次回滚（v62）。
+  //   body: { childId }
+  // 做两件事：① 按**原会话**的 last-rollback.json 把文件还原到回滚前；
+  // ② 清掉待确认状态。删除子会话由客户端完成（它要先把原会话打开）。
+  ctx.webServer.register({
+    kind: 'exact',
+    path: '/api/session-rollback-undo',
+    handler: async (req, res) => {
+      if (!isLocalOrigin(req)) {
+        sendJson(res, 403, { ok: false, error: '拒绝非本地来源的请求' })
+        return
+      }
+      let body
+      try {
+        body = await readJsonBody(req)
+      } catch (e) {
+        sendJson(res, 400, { ok: false, error: `参数错误：${e.message}` })
+        return
+      }
+      const childId = String(body.childId ?? '').trim()
+      if (!/^session-[A-Za-z0-9-]+$/.test(childId)) {
+        sendJson(res, 400, { ok: false, error: `sessionId 形态非法：${childId}` })
+        return
+      }
+      const map = readRollbackPending()
+      const pending = map[childId]
+      if (!pending?.originalId) {
+        sendJson(res, 404, { ok: false, error: '没有待撤销的回滚' })
+        return
+      }
+      const dir = fileHistoryDir(pending.originalId)
+      const result = applyLastRollback(dir)
+      if (result.missing) {
+        // 记录不在了（可能已被下一次回滚覆盖）：仍然允许回到原会话
+        console.warn(`[dsh-session-manager] 撤销回滚 ${childId}: 原会话 ${pending.originalId} 缺少回滚记录，只恢复对话`)
+      }
+      delete map[childId]
+      writeRollbackPending(map)
+      console.log(`[dsh-session-manager] 撤销回滚 ${childId} → ${pending.originalId}: 还原=${result.restored.length} 告警=${result.warnings.length}`)
+      sendJson(res, 200, {
+        ok: true,
+        childId,
+        originalId: pending.originalId,
+        restored: result.restored,
+        warnings: result.warnings,
+      })
     },
   })
 

@@ -77,6 +77,45 @@ const SE_CSS = `
 .dsh-sd-btn[aria-busy="true"] { opacity: .5; cursor: progress; }
 .dsh-sd-btn.dsh-sd-failed { color: var(--dsw-alias-state-error-primary); }
 
+/* v62：撤销回滚的折叠条（贴在输入框上方） */
+.dsh-sd-rollback-bar {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 8px 6px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-2);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .12);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+.dsh-sd-rollback-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dsh-sd-rollback-undo {
+  flex: none;
+  border: none;
+  cursor: pointer;
+  padding: 4px 12px;
+  border-radius: 6px;
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+  font-size: 12px;
+  line-height: 18px;
+}
+.dsh-sd-rollback-undo:hover { background: var(--dsw-alias-border-l2); }
+.dsh-sd-rollback-undo:focus-visible {
+  outline: 1px solid var(--dsw-alias-link);
+  outline-offset: 1px;
+}
+
 /* v54：长会话回滚的进度提示（挂在 shell.overlay，不向 body 追加节点）。
    官方 fork 在宿主里重建前缀，长会话要几秒；没有反馈会被当成卡死。 */
 .dsh-sd-progress {
@@ -909,55 +948,191 @@ window.__ModuleLoader__.load({
 <path d="M2.5 4h11M6.5 4V2.5h3V4M4 4l.7 9a1 1 0 0 0 1 .9h4.6a1 1 0 0 0 1-.9L12 4M6.5 6.8v4.4M9.5 6.8v4.4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>`
 
-    // ── 撤销上次回滚（v61，B 方案）────────────────────────────────────────
-    // 回滚会把文件恢复到回滚点，但"手滑点错"时希望拿回 AI 的改动。
-    // 宿主在回滚时记录了"回滚前现场"（last-rollback.json，只保留最近一次），
-    // 这里提供入口把它还原。注意：**只还原文件，对话不会恢复**。
-    function UndoRollbackMenuItem(props) {
-      const sessionId = props.sessionId
-      const notify = (title, description) => seSetDialog({
-        title,
-        description,
-        confirmLabel: '知道了',
-        hideCancel: true,
-      })
+    // ── 撤销回滚的折叠条（v62，A 方案）────────────────────────────────────
+    // 撤销此轮后不再立刻删除原会话：聊天区上方出现一条折叠条，用户可点「撤销」
+    // 把文件和对话一起还原；一旦在子会话里发出新消息，原会话与其文件备份永久删除。
+    // 渲染走 shell.overlay（不向 body 追加节点），位置按输入框实际位置贴上去。
+
+    // 模块级状态：待确认的撤销列表 + 隐藏的原会话行
+    const rollbackState = { items: [], loadedAt: 0 }
+    const rollbackListeners = new Set()
+    let rollbackTimer = 0
+
+    function setRollbackItems(items) {
+      const before = JSON.stringify(rollbackState.items)
+      rollbackState.items = items
+      rollbackState.loadedAt = Date.now()
+      if (JSON.stringify(items) !== before) {
+        for (const fn of [...rollbackListeners]) {
+          try { fn() } catch { /* 隔离 */ }
+        }
+      }
+      syncHiddenSessionRows(items)
+    }
+
+    // 隐藏原会话行（纯展示）：原会话仍保留在磁盘上，撤销或收尾后自动消失
+    function syncHiddenSessionRows(items) {
+      const ids = items.map((it) => it.originalId).filter(Boolean)
+      let style = document.querySelector('style[data-plugin="dsh-session-manager-rollback"]')
+      if (ids.length === 0) {
+        if (style) style.remove()
+        return
+      }
+      if (!style) {
+        style = document.createElement('style')
+        style.dataset.plugin = 'dsh-session-manager-rollback'
+        document.head.appendChild(style)
+      }
+      style.textContent = ids
+        .map((id) => `[data-row-key="session:${id}"] { display: none !important; }`)
+        .join('\n')
+    }
+
+    function RollbackBar() {
+      const [, setTick] = React.useState(0)
+      const [rect, setRect] = React.useState(null)
+      React.useEffect(() => {
+        const sync = () => setTick((n) => n + 1)
+        rollbackListeners.add(sync)
+        return () => { rollbackListeners.delete(sync) }
+      }, [])
+      const items = rollbackState.items
+      const currentId = currentSessionIdFromSnapshot()
+      const mine = items.find((it) => it.childId === currentId) ?? null
+      // 位置：贴住输入框上沿。只有需要显示时才测量（500ms 一次 + resize），
+      // 不用常驻 rAF——长对话下每帧 getBoundingClientRect 会拖慢主线程。
+      React.useEffect(() => {
+        if (!mine) {
+          setRect(null)
+          return undefined
+        }
+        const measure = () => {
+          const host = document.querySelector('[data-composer-input]')
+          const box = host ? host.getBoundingClientRect() : null
+          setRect(box ? { top: box.top, left: box.left, width: box.width } : null)
+        }
+        measure()
+        const id = window.setInterval(measure, 500)
+        window.addEventListener('resize', measure)
+        return () => {
+          window.clearInterval(id)
+          window.removeEventListener('resize', measure)
+        }
+      }, [mine ? mine.childId : null])
+      if (!mine || !rect) return null
+      const turn = typeof mine.turn === 'number' ? mine.turn : null
       return h('div', {
-        className: 'dsh-sd-menu-item',
-        role: 'menuitem',
-        tabIndex: -1,
-        onClick: async (ev) => {
-          ev.preventDefault()
-          ev.stopPropagation()
-          if (!sessionId) return
-          try {
-            const resp = await fetch('/api/session-files-undo-rollback', {
-              method: 'POST',
-              headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({ sessionId }),
-            })
-            const json = await resp.json().catch(() => ({}))
-            if (!resp.ok || !json.ok) {
-              notify('撤销上次回滚', json.error || `请求失败：HTTP ${resp.status}`)
-              return
-            }
-            const count = Array.isArray(json.restored) ? json.restored.length : 0
-            const warn = Array.isArray(json.warnings) ? json.warnings.length : 0
-            notify(
-              '撤销上次回滚',
-              `已还原 ${count} 个文件${warn > 0 ? `（${warn} 条告警）` : ''}。\n注意：对话不会恢复，只还原文件内容。`,
-            )
-          } catch (e) {
-            notify('撤销上次回滚', `请求失败：${e && e.message ? e.message : e}`)
-          }
+        className: 'dsh-sd-rollback-bar',
+        style: {
+          position: 'fixed',
+          left: `${Math.round(rect.left)}px`,
+          width: `${Math.round(rect.width)}px`,
+          top: `${Math.round(rect.top - 42)}px`,
+          zIndex: 2147482000,
         },
       }, [
-        h('span', {
-          key: 'icon',
-          className: 'dsh-sd-menu-icon',
-          dangerouslySetInnerHTML: { __html: SE_RESTORE_SVG },
-        }),
-        h('span', { key: 'label' }, '撤销上次回滚'),
+        h('span', { key: 'text', className: 'dsh-sd-rollback-text' },
+          turn === null
+            ? '已撤销此轮对话，文件已回滚（可撤销）'
+            : `已撤销第 ${turn} 轮及之后的对话，文件已回滚（可撤销）`),
+        h('button', {
+          key: 'undo',
+          type: 'button',
+          className: 'dsh-sd-rollback-undo',
+          onClick: (ev) => { ev.preventDefault(); ev.stopPropagation(); void undoRollbackAction(mine) },
+        }, '撤销'),
       ])
+    }
+
+    function currentSessionIdFromSnapshot() {
+      try {
+        const snapshot = pluginServices?.sessions?.list?.getSnapshot?.()
+        const row = Object.values(snapshot?.byId ?? {}).find((r) => (r.retainedBy?.mainView ?? 0) > 0)
+        return row?.id ?? null
+      } catch {
+        return null
+      }
+    }
+
+    async function postJsonQuiet(path, body) {
+      const resp = await fetch(path, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+      const json = await resp.json().catch(() => ({}))
+      if (!resp.ok || !json.ok) throw new Error(json.error || `HTTP ${resp.status}`)
+      return json
+    }
+
+    /** 撤销：还原文件 → 打开原会话 → 删除子会话 → 刷新状态 */
+    async function undoRollbackAction(item) {
+      try {
+        const res = await postJsonQuiet('/api/session-rollback-undo', { childId: item.childId })
+        const originalId = res.originalId
+        if (originalId) await pluginServices.uiWorkspace.openSession(originalId)
+        try {
+          await postJsonQuiet('/api/session-delete', { sessionId: item.childId })
+        } catch (e) {
+          console.warn('[dsh-session-manager] 删除临时会话失败（可手动删除）：', e)
+        }
+        await refreshRollbackState()
+        const n = Array.isArray(res.restored) ? res.restored.length : 0
+        console.info(`[dsh-session-manager] 已撤销回滚：还原 ${n} 个文件，回到原会话`)
+      } catch (e) {
+        console.warn('[dsh-session-manager] 撤销回滚失败：', e)
+      }
+    }
+
+    async function refreshRollbackState() {
+      try {
+        const res = await postJsonQuiet('/api/session-rollback-list', {})
+        const items = Array.isArray(res.items) ? res.items : []
+        setRollbackItems(items)
+        await finalizeSettledRollbacks(items)
+        return items
+      } catch {
+        return []
+      }
+    }
+
+    /**
+     * 收尾：子会话里出现用户新消息（updatedAt 越过登记时刻）→ 原会话永久删除。
+     * updatedAt = max(createdAt, lastPromptAt)，lastPromptAt 只在用户提交消息时推进。
+     */
+    async function finalizeSettledRollbacks(items) {
+      if (items.length === 0) return
+      let snapshot
+      try {
+        snapshot = pluginServices?.sessions?.list?.getSnapshot?.()
+      } catch {
+        return
+      }
+      const byId = snapshot?.byId ?? {}
+      const survivors = []
+      for (const item of items) {
+        const row = byId[item.childId]
+        if (!row) {
+          // 子会话已经不在了（被删/被替换）→ 直接清掉记录，不留垃圾
+          try { await postJsonQuiet('/api/session-rollback-clear', { childId: item.childId }) } catch { /* 忽略 */ }
+          continue
+        }
+        const settled = typeof item.at === 'number' && typeof row.updatedAt === 'number'
+          && row.updatedAt > item.at + 250
+        if (!settled) {
+          survivors.push(item)
+          continue
+        }
+        try {
+          await postJsonQuiet('/api/session-delete', { sessionId: item.originalId })
+          await postJsonQuiet('/api/session-rollback-clear', { childId: item.childId })
+          console.info('[dsh-session-manager] 已发出新消息，原会话与文件备份已永久删除')
+        } catch (e) {
+          console.warn('[dsh-session-manager] 收尾删除原会话失败：', e)
+          survivors.push(item)
+        }
+      }
+      if (survivors.length !== items.length) setRollbackItems(survivors)
     }
 
     function DeleteSessionMenuItem(props) {
@@ -1423,8 +1598,29 @@ window.__ModuleLoader__.load({
             }
           }
           showProgress('正在打开新会话…')
+          // v62（A 方案）：登记"待确认的撤销"。原会话**先不删除**——
+          // 聊天区上方会出现折叠条，用户可以点「撤销」把文件与对话一起还原；
+          // 一旦在这个子会话里发出新消息，原会话及其文件备份才会被永久删除。
+          let rollbackRegistered = false
+          try {
+            await postJson('/api/session-rollback-begin', {
+              childId,
+              originalId: sessionId,
+              keepSeq: typeof info.beforeSeq === 'number' ? info.beforeSeq : -1,
+              turn: info.turn,
+            })
+            rollbackRegistered = true
+          } catch (e) {
+            console.warn('[dsh-session-manager] 登记待确认撤销失败，退化为直接删除原会话：', e)
+          }
           await pluginCtx.uiWorkspace.openSession(childId)
           mark('openSession')
+          // 登记失败时保持旧行为（直接删掉原会话），避免侧栏留下一个无法撤销的重复会话
+          if (!rollbackRegistered) {
+            runDetached('删除原会话', async () => {
+              await postJson('/api/session-delete', { sessionId })
+            })
+          }
           // 以下两件事移出关键路径（见上方注释）
           runDetached('清空继承排队', () => clearInheritedQueue(childId))
           if (Array.isArray(info.userAttachments) && info.userAttachments.length > 0) {
@@ -1436,8 +1632,9 @@ window.__ModuleLoader__.load({
             savePendingAttachments(childId, info.userAttachments, text)
             runDetached('回填附件', () => ensurePendingInjected(childId))
           }
-          await postJson('/api/session-delete', { sessionId })
-          mark('删原会话')
+          // v62：原会话保留，等用户发出新消息再收尾删除（finalizeSettledRollbacks）
+          runDetached('刷新撤销状态', () => refreshRollbackState())
+          mark('登记待确认')
           reportPerf('撤销此轮')
         } finally {
           hideProgress()
@@ -2104,12 +2301,29 @@ window.__ModuleLoader__.load({
           id: 'session-delete-menu',
           order: 500,
         }, DeleteSessionMenuItem))
-        // v61：撤销上次回滚（只还原文件，对话不回退）
-        pluginCtx.slots.inject('sidebar.workspaces.session.menu.item', () => pluginCtx.slots.register({
-          name: 'sidebar.workspaces.session.menu.item',
-          id: 'session-undo-rollback',
-          order: 510,
-        }, UndoRollbackMenuItem))
+        // v62：撤销回滚改为聊天区上方的折叠条（不再占用会话菜单）
+        pluginCtx.slots.inject('shell.overlay', () => pluginCtx.slots.register({
+          name: 'shell.overlay',
+          id: 'session-rollback-bar',
+          order: 950,
+        }, RollbackBar))
+        // 轮询待确认的撤销：用于显示折叠条、隐藏原会话行、以及在用户发出新消息后收尾。
+        // 没有待办时请求也很轻（一个小 JSON），但只在有记录时才保持轮询。
+        pluginCtx.effect(() => {
+          let stopped = false
+          const tick = async () => {
+            if (stopped) return
+            const items = await refreshRollbackState()
+            const delay = items.length > 0 ? 1500 : 6000
+            rollbackTimer = window.setTimeout(tick, delay)
+          }
+          void tick()
+          return () => {
+            stopped = true
+            window.clearTimeout(rollbackTimer)
+            rollbackTimer = 0
+          }
+        }, 'dsh-session-manager: rollback-pending')
         pluginCtx.slots.inject('shell.overlay', () => pluginCtx.slots.register({
           name: 'shell.overlay',
           id: 'session-delete-confirm',

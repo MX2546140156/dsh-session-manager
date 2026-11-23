@@ -2,7 +2,7 @@
 
 DSH（DeepSeek Harness）桌面版的会话管理插件：**永久删除会话、编辑重发、撤销回滚**，并给 AI 改过的文件建立 git 式快照——回滚对话时文件一并还原。
 
-- 当前版本：**v1.0.12**（插件内部迭代号 v61）
+- 当前版本：**v1.0.13**（插件内部迭代号 v62）
 - 目标平台：DSH 0.2.x（DeepSeek Harness 桌面版）
 - 无第三方依赖、不联网、无用户配置项
 - 逐版本的完整来龙去脉与踩坑记录见同目录 [`HANDOFF.md`](HANDOFF.md)
@@ -39,13 +39,18 @@ DSH（DeepSeek Harness）桌面版的会话管理插件：**永久删除会话�
 
 > 消息操作行按钮顺序：`[复制] [↺撤销] [✏️编辑] [🗑删除]`。应用在该位置没有插槽，靠 DOM 注入实现。
 
-### 5. 撤销上次回滚（误操作兜底）
+### 5. 撤销回滚（折叠条，误操作兜底）
 
-会话行「…」菜单 → **撤销上次回滚**：把文件恢复到**回滚之前**的样子。
+点 ↺ **撤销此轮**后，聊天区上方会出现一条折叠条：
 
-- 回滚时会先记下"现场"（每个被还原文件的回滚前内容），所以点错了能拿回来
-- **只还原文件内容，对话不会恢复**（回滚已经 fork 截断并删掉原会话，宿主没有"取消 fork"的 API）
-- 只保留**最近一次**：再回滚一次就覆盖上一次的撤销数据；撤销一次后记录作废
+```
+已撤销第 3 轮及之后的对话，文件已回滚（可撤销）        [撤销]
+```
+
+- **原会话先不删除**：插件 fork 出一个干净的子会话并切过去，原会话暂时保留（侧栏里隐藏，不干扰你）
+- 点折叠条上的 **撤销** → 文件还原到回滚之前，并回到原会话；临时子会话被删除
+- 一旦在子会话里**发出新消息** → 原会话连同它的文件备份**永久删除**（相当于确认这次回滚）
+- 只保留**最近一次**回滚；不需要额外菜单入口，按钮就在折叠条上
 
 ### 6. 文件快照（git 式）
 
@@ -90,7 +95,11 @@ DSH（DeepSeek Harness）桌面版的会话管理插件：**永久删除会话�
 | `POST /api/session-delete` | 永久删除：①删目录（失败则**中止**，不摘登记）→ ②registry 收尾 → ③补发 `api-session/removed` → ④兜底清 workspace.json → ⑤清投影 |
 | `POST /api/session-turn-info` | 读某轮的用户消息/附件/轮前边界（fork 截断点 `beforeSeq`）+ 受影响文件清单 |
 | `POST /api/session-files-restore` | 把文件恢复到 `keepSeq` 时刻：优先快照账本，缺快照时用日志反向重建；同时记录"回滚前现场" |
-| `POST /api/session-files-undo-rollback` | 撤销上一次回滚：按"回滚前现场"把文件还原（**只还原文件，对话不回退**） |
+| `POST /api/session-rollback-begin` | 撤销此轮后登记"待确认的撤销"（`childId → originalId`），原会话暂不删除 |
+| `POST /api/session-rollback-list` | 列出全部待确认的撤销（客户端据此显示折叠条、隐藏原会话行、检测是否该收尾） |
+| `POST /api/session-rollback-undo` | 撤销这次回滚：按**原会话**的回滚现场还原文件，并清掉待确认状态 |
+| `POST /api/session-rollback-clear` | 清掉某条待确认状态（发出新消息、原会话被删等收尾场景） |
+| `POST /api/session-files-undo-rollback` | 低层接口：直接按某会话的回滚现场还原文件（`session-rollback-undo` 内部复用同一实现） |
 | `POST /api/session-history-carry` | fork 后把父会话快照账本结转给子会话（**删父会话前必须做**） |
 | `POST /api/session-attachment` | 按 `sha256:` id 读回附件原字节（base64），读后重算摘要校验 |
 | `POST /api/session-attach` | 把「磁盘上有、没登记」的会话补登记进工作区（防「未分组」stray） |
@@ -104,6 +113,7 @@ DSH（DeepSeek Harness）桌面版的会话管理插件：**永久删除会话�
 | 工作区登记 | `%USERPROFILE%\.dsh\storages\workspace.json`（**只经 workspaceRegistry 服务改，绝不直写**） |
 | 会话草稿（官方） | 浏览器 `localStorage` 的 `dsh.conversation.<会话ID>` = `{draft, view, viewRequest}`，**只有文本、没有附件** |
 | 待发附件 | 浏览器 `localStorage` 的 `dsh-session-manager.pendingAttachments.<会话ID>` = `{text, descs, sentinel}`；重启/切换会话后按 `attachmentId` 读回字节重新注入，发出后自动清除 |
+| 待确认的撤销 | `%USERPROFILE%\.dsh\storages\session-manager-rollback.json` = `{ [childId]: { originalId, keepSeq, turn, at } }`；`at` 是登记时刻，用于判断用户是否已在子会话发出新消息（`updatedAt` 越过它即收尾） |
 
 > **快照为什么不在工作区里**：随会话目录生灭（删会话自动清干净），不污染项目、不被 git 追踪。`blobs/` 按哈希命名，文件对应关系看 manifest 的 `path` 字段。
 
@@ -161,6 +171,8 @@ DSH（DeepSeek Harness）桌面版的会话管理插件：**永久删除会话�
 | v58 | 修复「回填后图片翻倍」：注入收敛为单一出口 + 在途锁 + 派发前二次确认 |
 | v59 | 修复「纯图片消息发出后又切回被重复回填」：以会话 `updatedAt` 作哨兵判断草稿是否已发出 |
 | v60 | 限制对齐官方：图片 20 张 / 20MB / 200MB 总量（原自定 10 个 / 8MB）；源文件快照取消 8MB 上限（改分块摘要 + 复制，避免大文件整个读进内存） |
+| v61 | 误操作兜底：回滚时记录"回滚前现场"（`last-rollback.json`），提供撤销入口；被消费的账本与 blob 保留到下一次回滚 |
+| v62 | 撤销改为**折叠条**：撤销此轮后原会话先保留（侧栏隐藏），聊天区上方折叠条带「撤销」；在子会话发出新消息后原会话与其备份永久删除。移除 v61 的会话菜单项 |
 | v61 | 误操作兜底：回滚时记录"回滚前现场"，新增「撤销上次回滚」（会话菜单）与 `/api/session-files-undo-rollback`；被消费的账本与 blob 保留到下一次回滚 |
 
 ---
@@ -191,7 +203,7 @@ DSH（DeepSeek Harness）桌面版的会话管理插件：**永久删除会话�
 4. 附件限制**对齐官方**：图片单张 20 MB、单条最多 20 张、总量 200 MB（`maxImageBytes` / `maxImagesPerMessage` / `maxMessageImageBytes` 默认值）；普通文件单件 200 MB 防护上限。
 5. 快照按**内容哈希**命名存在 `history-file/blobs/` 里（不落地成同名文件，也不写入工作区），对应关系看 `manifest.jsonl` 的 `path`；`blob:null` 表示改前文件不存在。
 6. **v55 之前已随 fork 丢失的历史备份无法找回**；v55 起不再发生。
-7. **回滚只能撤销一次，且只覆盖文件**：`last-rollback.json` 只保留最近一次回滚的现场，撤销一次后作废；对话不会回退（回滚已 fork 截断原会话）。回滚产生的旧版本 blob 会保留到下一次回滚或会话删除，因此磁盘占用略高于"立即回收"。
+7. **回滚的撤销窗口只到"发出下一条消息"为止**：`last-rollback.json` 与待确认状态都只保留最近一次；在子会话里发出新消息后，原会话与其文件备份立即永久删除，撤销按钮消失。若在撤销前手动删掉子会话，待确认状态会自动清理，原会话恢复显示（可手动删除）。
 8. 极罕见的「幽灵行」：被删会话若在宿主内存中仍 live，重连后可能回显，重启即清（宿主未提供移除 live 会话的公开 API）。
 9. **「未分组」分组默认隐藏**（`SE_HIDE_UNGROUPED` 开关在 `client.js`）：它装的是官方创建路径漏登记的 stray，隐藏是纯展示、不删数据；组内会话仍在磁盘上。
 10. 界面文案中文硬编码（插件列表的标题/描述有中英双语）。
