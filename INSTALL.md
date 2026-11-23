@@ -1,6 +1,6 @@
 # 会话管理插件（dsh-session-manager）安装与配置说明
 
-> 适用版本：插件 v1.0.10 ｜ DSH（DeepSeek Harness）0.2.x
+> 适用版本：插件 v1.0.11 ｜ DSH（DeepSeek Harness）0.2.x
 > 包名 `dsh-session-manager`，界面显示名「会话管理 / Session Manager」
 
 ---
@@ -106,11 +106,12 @@
 
 | 参数 | 值 | 位置 |
 |---|---|---|
-| 单文件快照上限 | 8 MB（超出跳过并告警） | `index.js` `FILE_HISTORY_BLOB_LIMIT` |
-| 编辑框附件数量上限 | 10 个 | `client.js` |
-| 编辑框单个附件大小上限 | 8 MB | `client.js` |
+| 源文件快照大小 | **不设上限**（读不到时告警并跳过） | `index.js` `recordToolCall` |
+| 图片附件 | 单张 20 MB、单条最多 20 张、总量 200 MB（**对齐官方** `maxImageBytes` / `maxImagesPerMessage` / `maxMessageImageBytes` 默认值） | `client.js` `SE_IMAGE_MAX_*` |
+| 普通文件附件 | 单件 200 MB 防护上限（官方对非图片文件无硬限制） | `client.js` `SE_FILE_MAX_BYTES` |
+| 附件回填读取上限 | 200 MB | `index.js` `ATTACHMENT_READ_LIMIT` |
 | 被快照的工具 | `str_replace_editor`、`write`、`edit` | `index.js` `FILE_TOOL_PATHS` |
-| 插件 HTTP 路由 | `POST /api/session-delete`<br>`POST /api/session-attach`<br>`POST /api/session-attachment`<br>`POST /api/session-files-restore`<br>`POST /api/session-turn-info` | `index.js` |
+| 插件 HTTP 路由 | `POST /api/session-delete`<br>`POST /api/session-attach`<br>`POST /api/session-attachment`<br>`POST /api/session-history-carry`<br>`POST /api/session-files-restore`<br>`POST /api/session-turn-info` | `index.js` |
 
 > 路由只监听本机（localhost/127.0.0.1 等），供插件自己的客户端调用，普通用户无需关心。
 
@@ -149,7 +150,7 @@
 2. **回滚会覆盖手动修改**：git 语义——恢复到快照时刻，对话期间你手动改的内容会被盖掉。
 3. **快照只覆盖插件启用之后的活动**：装插件之前的会话没有历史可回滚。
 4. **只快照绝对路径**：工具用相对路径时跳过。
-5. **单文件 >8 MB 不快照**：这类文件回滚时不会被还原。
+5. **超大文件的快照会占用磁盘**：源文件快照不设大小上限（v60 起），所以改动几百 MB 的产物文件时，`history-file/blobs/` 也会存下同等大小的副本；回滚后只保留未消费的版本，删会话时整目录一起清掉。
 6. **附件回填的边界**（v51）：编辑重发与撤销会把原消息的图片/文件一并带回（图片经宿主读回原字节、重发时重新内联）。但附件对象若已被 DSH 清理或损坏（摘要校验不过），该附件会被跳过——只少这一个附件，不会阻断编辑。
 7. **删除当前打开的会话**：会自动在同一项目里新建空白会话并切过去（窗口不残留已删内容）。
 8. **极罕见的“幽灵行”**：若被删会话在本次运行中仍被宿主内存视为 live，重连后全量拉取可能带回该行，重启即清（宿主未提供移除 live 会话的公开 API，插件无法强制处理）。
@@ -167,7 +168,7 @@
 |---|---|
 | 重启后侧栏没有垃圾桶 | 确认 profile 的 `bundles` 含 `dsh-session-manager`；确认 `node_modules\dsh-session-manager` 链接目标存在；看 DSH 启动日志有无插件加载报错 |
 | 有垃圾桶但点消息没有 ↺/✏️ | 该会话需为插件启用后产生；确认 DSH 是桌面版/带 Web 客户端，且客户端插件已注入 |
-| 回滚后文件没变 | 该文件不是由 `write`/`edit` 工具修改、或超过 8MB、或改动发生在插件安装前；终端命令改的也无法回滚 |
+| 回滚后文件没变 | 该文件不是由 `write`/`edit` 工具修改、或改动发生在插件安装前、或该轮没有产生过快照；终端命令改的也无法回滚。看宿主日志里有没有 `文件快照失败` 告警 |
 | 安装时提示版本不兼容 | 插件无 `engines` 限制，通常不会；若 DSH 版本 < 0.2 建议先升级 |
 | 想确认插件是否真的加载 | 让 AI 查 `plugin_manager list_plugins` 和 DSH 启动日志 |
 | 侧栏突然不显示「未分组」里的会话 | v50 起默认隐藏该分组（纯展示，数据仍在）。需要显示就把 `client.js` 的 `SE_HIDE_UNGROUPED` 改成 `false` 并重启 |

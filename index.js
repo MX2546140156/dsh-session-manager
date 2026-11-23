@@ -253,13 +253,15 @@ function dropFromWorkspaceRegistry(sessionId) {
 // 与只被它们引用的 blob，只保留未回滚的版本。
 //
 // 已知边界（v1）：终端命令（bash/pwsh）的文件修改无法静态定位，不记录；
-// 用户在对话期间手动改过的文件会被回滚覆盖（git-like 语义）；单文件快照
-// 上限 8MB，超出跳过并告警。
+// 用户在对话期间手动改过的文件会被回滚覆盖（git-like 语义）。
+//
+// v60：源文件快照**不再设大小上限**（原来 8MB 就直接跳过，导致大文件改了没法回滚）。
+// 读不到（权限/超大/被占用）时仍会告警并跳过，不阻断工具调用。
 
-const FILE_HISTORY_BLOB_LIMIT = 8 * 1024 * 1024
-
-// v51：单次读回附件的上限（编辑框回填用，与编辑框自身的 8MB 限制一致）
-const ATTACHMENT_READ_LIMIT = 8 * 1024 * 1024
+// v51/v60：单次读回附件字节的上限。官方 `maxImageBytes` 默认 20MB、单条消息图片
+// 总量 200MB（dsh-attachment-local 的 Config 默认值，本机 profile 未覆盖），
+// 这里取 200MB 覆盖图片与普通文件的回填场景。
+const ATTACHMENT_READ_LIMIT = 200 * 1024 * 1024
 
 /** 各文件工具的"目标路径"提取器；返回要快照的路径数组（可能为空） */
 const FILE_TOOL_PATHS = {
@@ -364,6 +366,23 @@ function carryHistoryFile(fromSessionId, toSessionId, maxSeq, warn) {
   return { carried, blobs, total: merged.length, preexisting: before }
 }
 
+/** 分块同步计算文件 sha256——大文件不整个读进内存（v60 取消快照大小上限后必需）。 */
+function hashFileSync(file) {
+  const fd = fs.openSync(file, 'r')
+  try {
+    const hash = createHash('sha256')
+    const buf = Buffer.allocUnsafe(1 << 20) // 1MB 分块
+    for (;;) {
+      const read = fs.readSync(fd, buf, 0, buf.length, null)
+      if (read <= 0) break
+      hash.update(buf.subarray(0, read))
+    }
+    return hash.digest('hex')
+  } finally {
+    fs.closeSync(fd)
+  }
+}
+
 function recordToolCall(sessionId, event) {
   if (!sessionId || !event || event.type !== 'tool/call') return
   const data = event.data ?? {}
@@ -398,14 +417,22 @@ function recordToolCall(sessionId, event) {
     let blob = null
     try {
       if (fs.existsSync(target) && fs.statSync(target).isFile()) {
-        const content = fs.readFileSync(target)
-        if (content.length > FILE_HISTORY_BLOB_LIMIT) {
-          console.warn(`[dsh-session-manager] 跳过大文件快照（>${FILE_HISTORY_BLOB_LIMIT} 字节）：${target}`)
-          continue
+        // v60：不再按大小跳过。先复制到临时文件、再算摘要并改名，
+        // 保证 blob 的内容与它的名字（sha256）一致——避免"算完摘要、
+        // 复制前文件又被改了"导致版本库内容错位。
+        const blobsDir = path.join(dir, 'blobs')
+        const tmp = path.join(blobsDir, `.tmp-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`)
+        try {
+          fs.copyFileSync(target, tmp)
+          const digest = hashFileSync(tmp)
+          const blobPath = path.join(blobsDir, digest)
+          if (fs.existsSync(blobPath)) fs.rmSync(tmp, { force: true })
+          else fs.renameSync(tmp, blobPath)
+          blob = digest
+        } finally {
+          // 任何异常路径都别留下临时文件
+          try { if (fs.existsSync(tmp)) fs.rmSync(tmp, { force: true }) } catch { /* 忽略 */ }
         }
-        blob = createHash('sha256').update(content).digest('hex')
-        const blobPath = path.join(dir, 'blobs', blob)
-        if (!fs.existsSync(blobPath)) fs.writeFileSync(blobPath, content)
       }
       const entry = { seq: event.seq, turn: data.turn, time: event.time, tool: data.name, path: target, blob }
       fs.appendFileSync(path.join(dir, 'manifest.jsonl'), JSON.stringify(entry) + '\n')

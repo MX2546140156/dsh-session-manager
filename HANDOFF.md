@@ -285,6 +285,14 @@ v59（当前）：**解决上一条遗留的纯图片边界**（用户要求）�
 - **向后兼容**：旧记录没有 `sentinel`（或注入前就重启了）→ 退回原来的文字判定，不会误清
 - **测试**：`test-pending.mjs` 加到 21 条断言，新增「纯图片注入后哨兵已写入」「发出后切回 → clear」「未发出切回 → inject」「有文字未发出切回 → inject（哨兵不能误伤）」「无哨兵纯图片 → inject」
 
+v60（当前）：**限制对齐官方**（用户质疑"为什么是 8MB、为什么限制 10 个"）。查证结论：这两个数是 v21 自定的保守值，**不是官方限制**，而且比官方更严。
+
+- **官方实际限制**（`dsh-attachment-local` 的 `LocalAttachmentStore.Config` 默认值，本机 profile 未覆盖）：`maxImageBytes = 20MB`、`maxImagesPerMessage = 20`、`maxMessageImageBytes = 200MB`
+- **改法（附件）**：`client.js` 用 `SE_IMAGE_MAX_BYTES / SE_IMAGE_MAX_COUNT / SE_IMAGE_MAX_TOTAL_BYTES` 替换原来的 10 个 / 8MB；图片按官方三项校验，非图片文件只留 200MB 防护上限（官方对文件无硬限制）。`index.js` 的 `ATTACHMENT_READ_LIMIT` 8MB → 200MB
+- **改法（源文件快照）**：删除 `FILE_HISTORY_BLOB_LIMIT`，**不再按大小跳过**（原来 >8MB 直接不快照 → 大文件改了没法回滚）。为避免大文件整个读进内存，新增 `hashFileSync()` 分块（1MB）算 sha256；快照改为「先 `copyFileSync` 到临时文件 → 算摘要 → 改名」——保证 blob 内容与文件名（sha256）一致，避免"算完摘要、复制前文件又被改"的错位；异常路径清理临时文件
+- **文档**：README/INSTALL 的参数表与已知限制同步（含"超大文件快照会占用等量磁盘"的新边界）
+- 注意：HANDOFF 里 v19/v21/v51 段落中的 "8MB/10 个" 是**历史记录**，保留不改
+
 **工作方式（用户指定）**：以后每次插件更新，用户都会**重启 DSH NEXT 验收**——改完必须提醒重启；v18/v19 用户明确授权由 agent 代为重启。
 
 ---

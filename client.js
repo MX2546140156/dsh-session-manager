@@ -1511,18 +1511,41 @@ window.__ModuleLoader__.load({
         }
       }
 
+      // v60：附件限制对齐官方（`dsh-attachment-local` 的 Config 默认值，本机 profile
+      // 未覆盖）：图片单张 20MB、单条消息最多 20 张、图片总量 200MB。
+      // 之前是自定的 10 个 / 8MB，比官方更严——第 11 张、9MB 的图都会被拒。
+      // 非图片文件官方没有硬限制，这里只挡明显的异常值（超过 200MB 的单文件）。
+      const SE_IMAGE_MAX_BYTES = 20 * 1024 * 1024
+      const SE_IMAGE_MAX_COUNT = 20
+      const SE_IMAGE_MAX_TOTAL_BYTES = 200 * 1024 * 1024
+      const SE_FILE_MAX_BYTES = 200 * 1024 * 1024
+      const SE_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
+
       const addEditorFiles = async (fileList) => {
         if (!editing) return
         for (const file of fileList) {
-          if (editing.files.length >= 10) {
-            editing.setHint('附件最多 10 个')
-            break
-          }
-          if (file.size > 8 * 1024 * 1024) {
-            editing.setHint(`文件超过 8MB：${file.name || '未命名'}`)
+          const isImage = SE_IMAGE_TYPES.includes(file.type)
+          if (isImage) {
+            const imageCount = editing.files.filter((att) => att.image).length
+            if (imageCount >= SE_IMAGE_MAX_COUNT) {
+              editing.setHint(`图片最多 ${SE_IMAGE_MAX_COUNT} 张`)
+              continue
+            }
+            if (file.size > SE_IMAGE_MAX_BYTES) {
+              editing.setHint(`图片超过 ${SE_IMAGE_MAX_BYTES / 1024 / 1024}MB：${file.name || '未命名'}`)
+              continue
+            }
+            const imageBytes = editing.files
+              .filter((att) => att.image)
+              .reduce((sum, att) => sum + (att.file?.size ?? 0), 0)
+            if (imageBytes + file.size > SE_IMAGE_MAX_TOTAL_BYTES) {
+              editing.setHint(`图片总量超过 ${SE_IMAGE_MAX_TOTAL_BYTES / 1024 / 1024}MB`)
+              continue
+            }
+          } else if (file.size > SE_FILE_MAX_BYTES) {
+            editing.setHint(`文件超过 ${SE_FILE_MAX_BYTES / 1024 / 1024}MB：${file.name || '未命名'}`)
             continue
           }
-          const isImage = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(file.type)
           const att = {
             file,
             name: file.name || '图片.png',
