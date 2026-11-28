@@ -324,6 +324,18 @@ v63（当前）：**撤销提示的 UI 改成计划列表那种行**（用户截
 - 移除了 v62 的 `RollbackBar` 组件、`shell.overlay` 注册与 `rollbackListeners`（不再需要 React 订阅）
 - 端点与状态存储不变（v62 的 `session-rollback-*`）
 
+v64：**这一行的左右留白太靠边**（用户截图反馈："两边的按钮、内容太靠边"）。原来只给了 `padding: 0 2px 6px`。
+
+- 从官方 `dsh-client-ui-conversation` 的 CSS 里读出 compose 卡片真实几何（类名前缀 `uV2eYG_`）：
+  - `.uV2eYG_card`：`padding-top:8px; gap:12px;`，**无左右内边距**，子元素各自带留白
+  - `.uV2eYG_input`：`padding: 4px 8px 0 14px` → 正文左边界 **14px**
+  - `.uV2eYG_row`（底部 +／权限／发送）：`padding: 2px 8px 6px` → 左右 8px
+- 改法：`padding: 0 12px 9px 14px` —— 左边 14px 与正文对齐，右边 12px 加按钮自身 2px 内边距 = 文字距边 14px，左右视觉对称
+- 分隔线改为 `::after` 绝对定位（`left:14px; right:12px`），不再用 `border-bottom` 贴到卡片两侧边
+- 去掉 `margin-bottom: 6px`：卡片本身有 `gap: 12px`，再叠 margin 会过大；改为交给 gap
+- 补 `flex: none`，避免卡片变高时这一行被压缩
+- **坑**：这个 CSS 在 `client.js` 里是模板字符串，注释里写反引号（\`）会截断字符串导致 `SyntaxError`，注释中不要用反引号
+
 **工作方式（用户指定）**：以后每次插件更新，用户都会**重启 DSH NEXT 验收**——改完必须提醒重启；v18/v19 用户明确授权由 agent 代为重启。
 
 ---

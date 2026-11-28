@@ -77,21 +77,39 @@ const SE_CSS = `
 .dsh-sd-btn[aria-busy="true"] { opacity: .5; cursor: progress; }
 .dsh-sd-btn.dsh-sd-failed { color: var(--dsw-alias-state-error-primary); }
 
-/* v63：撤销提示——输入框卡片顶部的一行，样式对齐官方「计划列表」行
+/* v63/v64：撤销提示——输入框卡片顶部的一行，样式对齐官方「计划列表」行
    （工具/计划行：16px 图标 + 标题 + 圆点 + 次要说明 + 右侧文字动作，
-   无底色无阴影，仅底部一条分隔线）。 */
+   无底色无阴影，仅底部一条分隔线）。
+
+   v64：左右留白对齐官方编辑框的实测尺寸——
+   · 官方 .uV2eYG_input 的 padding 是 4px 8px 0 14px，正文左边界 14px
+   · 官方 .uV2eYG_row（底部 +／权限／发送那行）是 2px 8px 6px
+   · 卡片本身无左右内边距，且子元素之间有 gap: 12px
+   所以这里取「左 14px 对齐正文、右 12px（按钮自带 2px 内边距 → 文字 14px）」，
+   视觉上左右对称；不再靠 margin 叠间距，交给卡片的 gap。 */
 .dsh-sd-rollback-row {
   box-sizing: border-box;
+  position: relative;
   display: flex;
+  flex: none;
   align-items: center;
   gap: 6px;
   min-width: 0;
-  margin: 0 0 6px;
-  padding: 0 2px 6px;
-  border-bottom: 1px solid var(--dsw-alias-border-l2);
+  margin: 0;
+  padding: 0 12px 9px 14px;
   color: var(--dsw-alias-label-secondary);
   font-size: var(--dsh-content-font-size-secondary, 13px);
   line-height: 20px;
+}
+/* 分隔线内缩到与内容同宽，不贴卡片两侧边缘 */
+.dsh-sd-rollback-row::after {
+  content: '';
+  position: absolute;
+  left: 14px;
+  right: 12px;
+  bottom: 0;
+  height: 1px;
+  background: var(--dsw-alias-border-l2);
 }
 .dsh-sd-rollback-icon {
   flex: none;
