@@ -1,241 +1,241 @@
-# 会话管理（dsh-session-manager）
+**English** | [简体中文](README.zh-CN.md)
 
-DSH（DeepSeek Harness）桌面版的会话管理插件：**永久删除会话、编辑重发、撤销回滚**，并给 AI 改过的文件建立 git 式快照——回滚对话时文件一并还原。
+# Session Manager (dsh-session-manager)
 
-- 当前版本：**v1.0.16**（插件内部迭代号 v65）
-- 目标平台：DSH 0.2.x（DeepSeek Harness 桌面版）
-- 无第三方依赖、不联网、无用户配置项
-- 逐版本的完整来龙去脉与踩坑记录见同目录 [`HANDOFF.md`](HANDOFF.md)
+The session management plugin for the DSH (DeepSeek Harness) desktop app: **permanently delete sessions, edit & resend, undo rollback**, plus git-style snapshots of the files the AI changes — rolling back a conversation restores the files along with it.
 
----
-
-## 一、功能
-
-### 1. 永久删除会话
-
-- 侧栏会话行悬停 → 点 **🗑** → 确认后永久删除（磁盘数据、登记、快照一并清除）
-- 侧栏与归档列表即时刷新，无需重启
-- 删除**当前正打开**的会话时，会自动在同一个项目里新建一个空白会话并切换过去，窗口不残留已删内容
-
-### 2. 编辑重发（✏️）
-
-悬停你发出的消息 → 点 **✏️** → 该消息原地变成编辑框：
-
-- 原文自动预填，直接修改
-- 支持拖入文件、粘贴图片（Ctrl+V），图片显示缩略图、文件显示名称条，均可移除
-- `Enter` 发送 / `Shift+Enter` 换行 / `Esc` 取消；发送失败编辑框保留可重试
-- 发送后：这条消息**之后**的对话与文件修改全部回滚，然后以新内容重新发送
-
-### 3. 撤销此轮（↺）
-
-悬停你发出的消息 → 点 **↺** → 确认后：
-
-- 这条消息及其后的对话全部撤销，文件恢复到这条消息之前的状态
-- 消息原文（含图片/文件附件）自动填入**底部输入框**，可直接改完用应用的发送键重发
-
-### 4. 删除消息（🗑）
-
-只截断对话，**文件保持不动**（不回滚、不预填输入框）。用于"这条说错了，删掉它但保留 AI 已经做的工作"。
-
-> 消息操作行按钮顺序：`[复制] [↺撤销] [✏️编辑] [🗑删除]`。应用在该位置没有插槽，靠 DOM 注入实现。
-
-### 5. 撤销回滚（输入框顶部一行提示，误操作兜底）
-
-点 ↺ **撤销此轮**后，输入框卡片顶部会出现一行提示（样式同官方的计划/工具列表行：图标 + 标题 + 圆点 + 次要说明 + 右侧文字按钮）：
-
-```
-✓ 已撤销第 3 轮及之后的对话 · 文件已回滚              撤销
-```
-
-- **原会话先不删除**：插件 fork 出一个干净的子会话并切过去，原会话暂时保留（侧栏里隐藏，不干扰你）
-- 点这一行的 **撤销** → 文件还原到回滚之前，并回到原会话；临时子会话被删除
-- 一旦在子会话里**发出新消息** → 原会话连同它的文件备份**永久删除**（相当于确认这次回滚）
-- 只保留**最近一次**回滚；不需要额外菜单入口，按钮就在这一行上
-
-### 6. 文件快照（git 式）
-
-- AI 每次要修改文件（`write` / `edit` / `str_replace_editor`）时，插件先把文件的**改前内容**快照存档
-- 快照存放在 `<会话目录>/history-file/`（manifest 记账 + 按内容哈希去重的版本库），随会话删除自动清理
-- 编辑重发 / 撤销回滚时，被撤销部分改过的文件自动恢复到对应时点；快照为空（AI 新建的文件）则删除该文件
-- 回滚完成后只保留未消费的版本
-- **回滚/编辑重发后备份不会丢**（v55）：这些操作会 fork 出新会话并删掉原会话，插件会把原会话的快照账本结转给新会话
+- Current version: **v1.0.16** (internal plugin iteration v65)
+- Target platform: DSH 0.2.x (DeepSeek Harness desktop)
+- No third-party dependencies, no network access, no user configuration
+- For the full version-by-version history and pitfalls, see [`HANDOFF.md`](HANDOFF.md) in the same directory
 
 ---
 
-## 二、安装 / 更新
+## I. Features
 
-1. 插件源码目录：`C:\Users\MX\dsh-session-manager`（已通过 junction 挂入 profile）
-2. 修改源码后**重启 DSH NEXT** 即生效
-3. 需要重装 bundle 时：`plugin_manager(action: "install_bundle", target: "C:\Users\MX\dsh-session-manager")`
-4. 分发给他人：打包含 `package.json`、`index.js`、`client.js`、`cordis.patch.yml`、`icon.svg`、`locale/{zh,en}.json`、`README.md`、`INSTALL.md` 即可；对方解压后让 DSH 里的 AI 执行 `install_bundle` 并重启
+### 1. Permanently delete a session
 
-安装、配置、排障的完整说明见 [`INSTALL.md`](INSTALL.md)。
+- Hover a session row in the sidebar → click **🗑** → after confirming, the session is permanently deleted (disk data, registration, and snapshots are all cleared)
+- The sidebar and archive list refresh immediately, no restart needed
+- When deleting the session **currently open**, a blank session is automatically created in the same project and switched to, so no trace of the deleted content is left in the window
+
+### 2. Edit & resend (✏️)
+
+Hover a message you sent → click **✏️** → the message turns into an inline editor in place:
+
+- The original text is pre-filled, edit it directly
+- Supports dropping files and pasting images (Ctrl+V); images show a thumbnail, files show a name chip, and both can be removed
+- `Enter` sends / `Shift+Enter` newline / `Esc` cancels; if sending fails the editor stays so you can retry
+- After sending: the conversation **after** this message and all file modifications are rolled back, then the new content is sent
+
+### 3. Undo this turn (↺)
+
+Hover a message you sent → click **↺** → after confirming:
+
+- This message and all later conversation are undone, and files are restored to the state before this message
+- The original message text (including image/file attachments) is pre-filled into the **bottom input box**, so you can edit it and resend with the app's send button
+
+### 4. Delete message (🗑)
+
+Truncates the conversation only, **files are left untouched** (no rollback, no pre-filling the input box). Use it for "this message was wrong, delete it but keep the work the AI already did".
+
+> Message action row button order: `[Copy] [↺Undo] [✏️Edit] [🗑Delete]`. The app has no slot at that position, so this is implemented via DOM injection.
+
+### 5. Undo the rollback (a one-line notice at the top of the input box, a safety net for mistakes)
+
+After clicking ↺ **Undo this turn**, a notice row appears at the top of the input card (styled like the official plan/tool list rows: icon + title + dot + secondary description + text button on the right):
+
+```
+✓ Undid turn 3 and everything after · files rolled back              Undo
+```
+
+- **The original session is not deleted at first**: the plugin forks a clean child session and switches to it; the original session is kept for now (hidden in the sidebar so it doesn't get in your way)
+- Click **Undo** on this row → files are restored to the state before the rollback, and you return to the original session; the temporary child session is deleted
+- As soon as you **send a new message** in the child session → the original session and its file backups are **permanently deleted** (equivalent to confirming this rollback)
+- Only the **most recent** rollback is kept; no extra menu entry is needed, the button is on this row
+
+### 6. File snapshots (git-style)
+
+- Every time the AI is about to modify a file (`write` / `edit` / `str_replace_editor`), the plugin first archives a snapshot of the file's **pre-change content**
+- Snapshots live in `<session directory>/history-file/` (a manifest ledger + a version store deduplicated by content hash) and are cleaned up automatically when the session is deleted
+- On edit & resend / undo rollback, files changed by the undone part are automatically restored to the corresponding point in time; if the snapshot is empty (a file the AI created), the file is deleted
+- After a rollback completes, only unconsumed versions are kept
+- **Backups are no longer lost after a rollback / edit & resend** (v55): these operations fork a new session and delete the original one, and the plugin carries the original session's snapshot ledger over to the new session
 
 ---
 
-## 三、架构
+## II. Installation / Update
+
+1. Plugin source directory: `C:\Users\MX\dsh-session-manager` (already mounted into the profile via a junction)
+2. After changing the source, **restart DSH NEXT** for it to take effect
+3. When the bundle needs reinstalling: `plugin_manager(action: "install_bundle", target: "C:\Users\MX\dsh-session-manager")`
+4. To distribute to others: package `package.json`, `index.js`, `client.js`, `cordis.patch.yml`, `icon.svg`, `locale/{zh,en}.json`, `README.md`, `README.zh-CN.md`, `INSTALL.md`, `INSTALL.zh-CN.md`; the recipient unzips it, has the AI inside DSH run `install_bundle`, and restarts
+
+For complete instructions on installation, configuration, and troubleshooting, see [`INSTALL.md`](INSTALL.md).
+
+---
+
+## III. Architecture
 
 ```
-┌─ 宿主 index.js（cordis 插件，inject: webServer + workspaceRegistry）
-│   · 6 个 HTTP 端点（仅本地来源可调）
-│   · 监听 session/event   → 写文件快照
-│   · 监听 session/created → fork 子会话继承快照账本
-│   · 启动后只读巡检 stray 会话（写日志，不动数据）
+┌─ Host index.js (cordis plugin, inject: webServer + workspaceRegistry)
+│   · 11 HTTP endpoints (callable only from local origins)
+│   · Listens to session/event   → writes file snapshots
+│   · Listens to session/created → forks a child session that inherits the snapshot ledger
+│   · After startup, read-only inspection of stray sessions (writes logs, does not touch data)
 │
-└─ 客户端 client.js（ModuleLoader 模块，inject: slots/sessions/uiWorkspace/workspaces/fileUpload）
-    · 插槽：sidebar.workspaces.session.row.action / …menu.item / shell.overlay ×2
-    · DOM 注入：用户消息操作行按钮（MutationObserver 增量补挂）
-    · 内联编辑框 / 确认弹窗 / 进度提示 / 深色 tooltip（全部自绘，不导 Harness 包）
+└─ Client client.js (ModuleLoader module, inject: slots/sessions/uiWorkspace/workspaces/fileUpload)
+    · Slots: sidebar.workspaces.session.row.action / …menu.item / shell.overlay ×2
+    · DOM injection: user message action row buttons (incremental attach via MutationObserver)
+    · Inline editor / confirm dialog / progress notice / dark tooltip (all hand-drawn, no Harness package imports)
 ```
 
-### HTTP 端点（index.js）
+### HTTP endpoints (index.js)
 
-| 端点 | 作用 |
+| Endpoint | Purpose |
 |---|---|
-| `POST /api/session-delete` | 永久删除：①删目录（失败则**中止**，不摘登记）→ ②registry 收尾 → ③补发 `api-session/removed` → ④兜底清 workspace.json → ⑤清投影 |
-| `POST /api/session-turn-info` | 读某轮的用户消息/附件/轮前边界（fork 截断点 `beforeSeq`）+ 受影响文件清单 |
-| `POST /api/session-files-restore` | 把文件恢复到 `keepSeq` 时刻：优先快照账本，缺快照时用日志反向重建；同时记录"回滚前现场" |
-| `POST /api/session-rollback-begin` | 撤销此轮后登记"待确认的撤销"（`childId → originalId`），原会话暂不删除 |
-| `POST /api/session-rollback-list` | 列出全部待确认的撤销（客户端据此显示折叠条、隐藏原会话行、检测是否该收尾） |
-| `POST /api/session-rollback-undo` | 撤销这次回滚：按**原会话**的回滚现场还原文件，并清掉待确认状态 |
-| `POST /api/session-rollback-clear` | 清掉某条待确认状态（发出新消息、原会话被删等收尾场景） |
-| `POST /api/session-files-undo-rollback` | 低层接口：直接按某会话的回滚现场还原文件（`session-rollback-undo` 内部复用同一实现） |
-| `POST /api/session-history-carry` | fork 后把父会话快照账本结转给子会话（**删父会话前必须做**） |
-| `POST /api/session-attachment` | 按 `sha256:` id 读回附件原字节（base64），读后重算摘要校验 |
-| `POST /api/session-attach` | 把「磁盘上有、没登记」的会话补登记进工作区（防「未分组」stray） |
+| `POST /api/session-delete` | Permanent deletion: ① delete the directory (on failure **abort**, do not unregister) → ② registry cleanup → ③ re-emit `api-session/removed` → ④ fall back to clearing workspace.json → ⑤ clear projections |
+| `POST /api/session-turn-info` | Read a turn's user message/attachments/pre-turn boundary (the fork truncation point `beforeSeq`) + the list of affected files |
+| `POST /api/session-files-restore` | Restore files to the moment `keepSeq`: prefer the snapshot ledger, and reverse-rebuild from the log when snapshots are missing; also records the "pre-rollback scene" |
+| `POST /api/session-rollback-begin` | After undo this turn, register the "pending confirmation undo" (`childId → originalId`); the original session is not deleted for now |
+| `POST /api/session-rollback-list` | List all pending undos (the client uses this to show the inline rollback notice row, hide the original session row, and detect when to wrap up) |
+| `POST /api/session-rollback-undo` | Undo this rollback: restore files from the **original session**'s rollback scene, and clear the pending state |
+| `POST /api/session-rollback-clear` | Clear one pending state (wrap-up cases such as a new message being sent or the original session being deleted) |
+| `POST /api/session-files-undo-rollback` | Lower-level interface: restore files directly from a session's rollback scene (`session-rollback-undo` reuses the same implementation internally) |
+| `POST /api/session-history-carry` | After a fork, carry the parent session's snapshot ledger over to the child session (**must be done before deleting the parent session**) |
+| `POST /api/session-attachment` | Read an attachment's original bytes back by its `sha256:` id (base64), re-hashing to verify after reading |
+| `POST /api/session-attach` | Register "on-disk but unregistered" sessions into the workspace (prevents "Ungrouped" strays) |
 
-### 数据布局
+### Data layout
 
-| 数据 | 位置 |
+| Data | Location |
 |---|---|
-| 文件快照 | `%USERPROFILE%\.dsh\sessions\<项目编码>\<会话ID>\history-file\`<br>`manifest.jsonl` 每行 `{seq,turn,time,tool,path,blob}`；`blobs/<sha256>` 是改前内容，按内容哈希去重；`blob:null` = 改前文件不存在（AI 新建，回滚即删除）<br>`last-rollback.json` = 最近一次回滚的"回滚前现场"（`before` 每项 `{path, blob}`）+ 被消费的账本条目，供撤销回滚 |
-| 附件对象 | `%USERPROFILE%\.dsh\attachments\v1\{objects,file-objects}\<ab>\<sha256>`（官方内容寻址，只读） |
-| 工作区登记 | `%USERPROFILE%\.dsh\storages\workspace.json`（**只经 workspaceRegistry 服务改，绝不直写**） |
-| 会话草稿（官方） | 浏览器 `localStorage` 的 `dsh.conversation.<会话ID>` = `{draft, view, viewRequest}`，**只有文本、没有附件** |
-| 待发附件 | 浏览器 `localStorage` 的 `dsh-session-manager.pendingAttachments.<会话ID>` = `{text, descs, sentinel}`；重启/切换会话后按 `attachmentId` 读回字节重新注入，发出后自动清除 |
-| 待确认的撤销 | `%USERPROFILE%\.dsh\storages\session-manager-rollback.json` = `{ [childId]: { originalId, keepSeq, turn, at } }`；`at` 是登记时刻，用于判断用户是否已在子会话发出新消息（`updatedAt` 越过它即收尾） |
+| File snapshots | `%USERPROFILE%\.dsh\sessions\<project code>\<session ID>\history-file\`<br>`manifest.jsonl` with one `{seq,turn,time,tool,path,blob}` per line; `blobs/<sha256>` is the pre-change content, deduplicated by content hash; `blob:null` = the file didn't exist before the change (created by the AI, so rollback deletes it)<br>`last-rollback.json` = the "pre-rollback scene" of the most recent rollback (`before`, each entry `{path, blob}`) + the consumed ledger entries, used to undo the rollback |
+| Attachment objects | `%USERPROFILE%\.dsh\attachments\v1\{objects,file-objects}\<ab>\<sha256>` (official content addressing, read-only) |
+| Workspace registration | `%USERPROFILE%\.dsh\storages\workspace.json` (**only ever modified through the workspaceRegistry service, never written directly**) |
+| Session drafts (official) | Browser `localStorage` `dsh.conversation.<session ID>` = `{draft, view, viewRequest}`, **text only, no attachments** |
+| Pending attachments | Browser `localStorage` `dsh-session-manager.pendingAttachments.<session ID>` = `{text, descs, sentinel}`; after a restart or session switch the bytes are read back by `attachmentId` and re-injected, and cleared automatically once sent |
+| Pending undos | `%USERPROFILE%\.dsh\storages\session-manager-rollback.json` = `{ [childId]: { originalId, keepSeq, turn, at } }`; `at` is the registration time, used to decide whether the user has already sent a new message in the child session (once `updatedAt` passes it, wrap up) |
 
-> **快照为什么不在工作区里**：随会话目录生灭（删会话自动清干净），不污染项目、不被 git 追踪。`blobs/` 按哈希命名，文件对应关系看 manifest 的 `path` 字段。
+> **Why snapshots are not inside the workspace**: they live and die with the session directory (deleting a session cleans them up automatically), so they don't pollute the project and aren't tracked by git. `blobs/` are named by hash; see the manifest's `path` field for the file mapping.
 
-### 关键机制
+### Key mechanisms
 
-- **快照**：`session/event` 的 `tool/call` 在执行**前**发布 → 此刻读目标文件存 blob。fork 的 seed 事件走 `Session.fromRestore`，**不触发监听器** → 子会话的继承历史靠账本结转 + 日志反推兜底。
-- **回滚/编辑重发 = fork + 删原会话**：DSH 无删除中间消息的 API（日志只追加），只能 fork 截断。fork 成本随前缀大小线性增长（50MB 会话撤到第 40 轮要宿主重建 11.7MB），属官方固有成本，插件侧加了进度提示。
-- **日志解析**：zstd 多帧解压（文本缓存，按 mtime+size 失效，LRU 3 个会话）→ 按行扫 `"type":"` / `"seq":` 建轻量索引（也缓存）→ 只对需要的行做 `JSON.parse`。6.31MB 会话的 `turn-info` 从 924ms 降到热路径 15ms。
-- **待发附件**：注入走官方 paste 通道（给 `[data-composer-input]` 派发带 `DataTransfer` 的 paste 事件），与用户手动 Ctrl+V 同一条路径；注入是单一出口 `injectPendingFor` + 在途锁，避免重复。
+- **Snapshots**: a `session/event` `tool/call` is emitted **before** execution → at that moment the target file is read and stored as a blob. Forked seed events go through `Session.fromRestore` and **do not trigger the listeners** → a child session's inherited history relies on ledger carry-over plus log-based reconstruction as a fallback.
+- **Rollback / edit & resend = fork + delete the original session**: DSH has no API for deleting middle messages (the log is append-only), so forking with truncation is the only way. Fork cost grows linearly with prefix size (undoing a 50MB session back to turn 40 makes the host rebuild 11.7MB); this is an inherent official cost, so the plugin adds a progress notice.
+- **Log parsing**: zstd multi-frame decompression (text cached, invalidated by mtime+size, LRU of 3 sessions) → line scan for `"type":"` / `"seq":` to build a lightweight index (also cached) → `JSON.parse` only the lines needed. `turn-info` on a 6.31MB session went from 924ms down to 15ms on the hot path.
+- **Pending attachments**: injection goes through the official paste channel (dispatches a paste event carrying `DataTransfer` at `[data-composer-input]`), the same path as the user pressing Ctrl+V manually; injection has a single exit point, `injectPendingFor`, plus an in-flight lock, to avoid duplicates.
 
 ---
 
-## 四、维护红线（改代码前必读）
+## IV. Maintenance hard rules (read before changing code)
 
-1. **不要引入原生弹窗**（`window.confirm/alert/prompt`）——会卡死输入框（历史上最大的坑）。
-2. **不要直写 workspace.json**——登记变更只能走 `workspaceRegistry` 服务，否则不推送、不刷新。
-3. **不要导入 Harness 客户端包**（如 `@deepseek-ai/dsh-client-ui-primitives`）——要复刻就抄 markup/CSS/行为。
-4. **删会话顺序不能变**：先删文件目录，再走 registry 收尾（顺序反了 detach 不生效、不推送）；目录删不掉就**中止**并保留登记（否则留下「目录在、登记无」的 stray）。
-5. **fork 后必须结转快照账本**（删父会话之前）——否则每次操作丢光全部备份。
-6. **不要向 `document.body` 追加节点**——UI 一律走插槽或挂已有容器。
-7. **不要用 CSS `:has()` 做全页选择器**——长对话下样式重算会吃掉主线程几秒（v54 的教训）；用 JS 打内联样式。
-8. DOM 注入的锚点用应用自己的稳定 data 属性：`[data-clock="start"]`（用户消息操作行）、`[data-chat-turn]`、`[data-chat-flow-kind="user"]`、`[data-composer-input]`（Lexical 输入框根）、`[data-composer-chip]`（输入框附件 chip）、`[data-row-key="workspace:"]`（stray 分组头）。**选择器主干不要是裸标签**。
-9. **输入框里的附件是纯内存状态**（v56 的教训）：官方草稿 store 只持久化文本，往输入框塞附件后若想跨重启保留，必须自己另存一层。
-10. **注入必须单出口**（v58 的教训）：多条异步路径各粘一遍会让附件翻倍；用 `injectInFlight` 锁 + 派发前后各查一次 chip。
+1. **Do not introduce native dialogs** (`window.confirm/alert/prompt`) — they hang the input box (the biggest pitfall in history).
+2. **Do not write workspace.json directly** — registration changes must go through the `workspaceRegistry` service, otherwise nothing is pushed and nothing refreshes.
+3. **Do not import Harness client packages** (e.g. `@deepseek-ai/dsh-client-ui-primitives`) — if you need something, copy the markup/CSS/behavior.
+4. **The deletion order must not change**: delete the file directory first, then do the registry cleanup (reversed, detach doesn't take effect and nothing is pushed); if the directory can't be deleted, **abort** and keep the registration (otherwise you leave a stray where "the directory exists but nothing is registered").
+5. **After a fork the snapshot ledger must be carried over** (before deleting the parent session) — otherwise every operation loses all backups.
+6. **Do not append nodes to `document.body`** — all UI must go through slots or attach to existing containers.
+7. **Do not use the CSS `:has()` selector as a page-wide selector** — in long conversations the style recalculation eats the main thread for seconds (the v54 lesson); use JS to set inline styles instead.
+8. Anchor DOM injection on the app's own stable data attributes: `[data-clock="start"]` (user message action row), `[data-chat-turn]`, `[data-chat-flow-kind="user"]`, `[data-composer-input]` (Lexical input root), `[data-composer-chip]` (composer attachment chip), `[data-row-key="workspace:"]` (stray group header). **The main body of a selector must not be a bare tag.**
+9. **Attachments in the input box are purely in-memory state** (the v56 lesson): the official draft store only persists text, so if you put attachments in the input box and want them to survive a restart, you must persist them yourself in a separate layer.
+10. **Injection must have a single exit point** (the v58 lesson): several async paths each pasting once would double the attachments; use an `injectInFlight` lock and check the chip once before and once after dispatching.
 
 ---
 
-## 五、版本演进
+## V. Version evolution
 
-### 阶段概览
+### Phase overview
 
-| 阶段 | 版本 | 内容 |
+| Phase | Versions | Content |
 |---|---|---|
-| 删除会话 | v1–v18 | 行删除按钮 + 自建确认框（v12 解决输入框卡死）；v14 修幽灵行；v17/v18 改名「会话管理」 |
-| 编辑/回滚 | v19–v27 | fork 截断 + 文件快照（v19）；按钮挂到用户消息行（v20）；内联编辑器+附件（v21）；快照入会话目录+回滚消费版本（v23）；撤销预填输入框（v25）；回合边界修复（v26/v27） |
-| 打磨 | v28–v49 | 删当前会话先开替代会话（v28）；按钮顺序/常显；删除消息（v42）；回滚文件清单+勾选框（v44/v49） |
-| 加固 | v50 | 隐藏「未分组」分组；`/api/session-attach` 补登记；删目录失败即中止；stray 只读巡检 |
-| 附件 | v51 | 编辑重发/撤销回填原消息的图片与文件（`/api/session-attachment`） |
-| 性能 | v52–v54 | 日志轻量索引+缓存（924ms→15ms）；等待链移出关键路径；移除 `:has()` 全页重算、MutationObserver 增量化；fork 进度提示 |
-| 备份 | v55 | 快照账本随 fork 结转（`/api/session-history-carry` + `session/created` 钩子）。实测同一份回滚：无账本 119 个文件无法还原 → 有账本 0 告警 |
-| 附件持久化 | v56–v59 | 见下表 |
+| Session deletion | v1–v18 | Row delete button + custom confirm dialog (v12 fixed the input box hang); v14 fixed ghost rows; v17/v18 renamed to "Session Manager" |
+| Edit / rollback | v19–v27 | Fork truncation + file snapshots (v19); buttons attached to the user message row (v20); inline editor + attachments (v21); snapshots moved into the session directory + rollback consumes versions (v23); undo pre-fills the input box (v25); turn boundary fixes (v26/v27) |
+| Polish | v28–v49 | Deleting the current session opens a replacement first (v28); button order / always shown; delete message (v42); rollback file list + checkboxes (v44/v49) |
+| Hardening | v50 | Hide the "Ungrouped" group; `/api/session-attach` re-registration; abort as soon as directory deletion fails; read-only stray inspection |
+| Attachments | v51 | Edit & resend / undo refill the original message's images and files (`/api/session-attachment`) |
+| Performance | v52–v54 | Lightweight log index + cache (924ms→15ms); wait chain moved off the critical path; removed the `:has()` page-wide recalculation, incremental MutationObserver; fork progress notice |
+| Backups | v55 | Snapshot ledger carried over on fork (`/api/session-history-carry` + the `session/created` hook). Measured on the same rollback: without the ledger 119 files could not be restored → with the ledger 0 warnings |
+| Attachment persistence | v56–v59 | See the table below |
 
-### v50 起明细
+### Details since v50
 
-| 版本 | 内容 |
+| Version | Content |
 |---|---|
-| v50 | 隐藏侧栏「未分组」分组；新建/分叉会话补登记；删除失败时不再留下 stray |
-| v51 | 编辑重发与撤销回填原消息的图片/文件附件 |
-| v52 | 长会话提速：日志轻量索引 + 文本/索引缓存，`turn-info` 不再重复解析两趟 |
-| v53 | 再提速：清排队/回填附件移出关键路径（原来最多阻塞 3s/10s），轮询粒度 250ms→50ms |
-| v54 | 修复长会话卡顿主因：移除两处 CSS `:has()` 全页重算、MutationObserver 改增量扫描；回滚加进度提示 |
-| v55 | 修复文件备份丢失：fork 时结转父会话快照账本 |
-| v56 | 回填的附件可跨重启存活：待发附件单独持久化，输入框挂载时按 id 重新注入 |
-| v57 | 修复「切换会话再切回，回填的图片消失」：识别会话切换/输入框重建后重新注入（不覆盖用户手删） |
-| v58 | 修复「回填后图片翻倍」：注入收敛为单一出口 + 在途锁 + 派发前二次确认 |
-| v59 | 修复「纯图片消息发出后又切回被重复回填」：以会话 `updatedAt` 作哨兵判断草稿是否已发出 |
-| v60 | 限制对齐官方：图片 20 张 / 20MB / 200MB 总量（原自定 10 个 / 8MB）；源文件快照取消 8MB 上限（改分块摘要 + 复制，避免大文件整个读进内存） |
-| v61 | 误操作兜底：回滚时记录"回滚前现场"（`last-rollback.json`），提供撤销入口；被消费的账本与 blob 保留到下一次回滚 |
-| v62 | 撤销改为**延迟删除 + 撤销入口**：撤销此轮后原会话先保留（侧栏隐藏），在子会话发出新消息后原会话与其备份永久删除。移除 v61 的会话菜单项 |
-| v63 | 撤销提示改为**输入框卡片顶部一行**（对齐官方计划/工具列表行的视觉），不再用浮在聊天区上方的白色卡片，避免遮挡内容 |
-| v64 | 调整这一行的左右留白：左 14px（对齐官方正文左边界）、右 12px，分隔线内缩不再贴边 |
-| v65 | 回滚/删除期间的等待提示改用**内置 notice**（`inputActions.notify`，官方输入框提示条），移除自绘转圈浮层 |
+| v50 | Hide the sidebar's "Ungrouped" group; register new/forked sessions; no more strays left behind when deletion fails |
+| v51 | Edit & resend and undo refill the original message's image/file attachments |
+| v52 | Faster long conversations: lightweight log index + text/index caches, `turn-info` no longer parses twice |
+| v53 | Even faster: clearing the queue/filling in attachments moved off the critical path (previously blocked up to 3s/10s), polling granularity 250ms→50ms |
+| v54 | Fixed the main cause of long-conversation lag: removed two page-wide CSS `:has()` recalculations, changed MutationObserver to incremental scanning; added a progress notice to rollback |
+| v55 | Fixed lost file backups: carry over the parent session's snapshot ledger on fork |
+| v56 | Refilled attachments survive a restart: pending attachments are persisted separately and re-injected by id when the input box mounts |
+| v57 | Fixed "switch sessions and switch back, and the refilled images disappear": detect session switches/input box rebuilds and re-inject (without overwriting user deletions) |
+| v58 | Fixed "images double after refilling": injection consolidated into a single exit point + in-flight lock + a second check before dispatching |
+| v59 | Fixed "an image-only message is sent, then on switching back it is refilled again": use the session's `updatedAt` as a sentinel to tell whether the draft has already been sent |
+| v60 | Limits aligned with official: 20 images / 20MB / 200MB total (previously a custom 10 / 8MB); the 8MB cap on source-file snapshots removed (chunked hashing + copying instead, to avoid reading large files entirely into memory) |
+| v61 | Safety net for mistakes: record the "pre-rollback scene" on rollback (`last-rollback.json`), and provide an undo entry; consumed ledger entries and blobs are kept until the next rollback |
+| v62 | Undo changed to **delayed deletion + an undo entry**: after undo this turn the original session is kept first (hidden in the sidebar), and the original session and its backups are permanently deleted once a new message is sent in the child session. Removed the v61 session menu item |
+| v63 | The undo notice changed to **one row at the top of the input card** (matching the visual of the official plan/tool list rows), instead of a white card floating above the chat area that covered content |
+| v64 | Adjusted this row's left/right padding: 14px on the left (aligned with the official body text's left edge), 12px on the right; the divider is inset and no longer flush with the edge |
+| v65 | The wait notice during rollback/deletion now uses the **built-in notice** (`inputActions.notify`, the official composer notice bar); removed the hand-drawn spinner overlay |
 
 ---
 
-## 六、验证与测试
+## VI. Verification and testing
 
-- **语法**：`node --check index.js && node --check client.js`
-- **宿主端点单测**（假 ctx 装载 `apply()`，不打真实数据）：
-  - `test-attach.mjs` —— session-attach 六种情形
-  - `test-att2.mjs` / `test-att4.mjs` / `test-att5.mjs` —— turn-info 附件 + 附件读回（PNG 魔数、摘要校验）
-  - `test-carry.mjs` —— 账本结转（maxSeq 过滤/幂等/全量/非法参数）
-  - `test-carry-value.mjs` —— 结转价值对照：同一回滚，无账本 119 告警 vs 有账本 0 告警
-  - `test-hook.mjs` —— `session/created` 钩子四情形
-  - `test-pending.mjs` —— 待发附件恢复的判定状态机（17 场景 21 断言，含会话切换、输入框重建、并发去重、发出哨兵）
-- **破坏性测试一律用副本 DSH_HOME**（`fs.cpSync` 复制 `sessions/` + `storages/` 后 `process.env.DSH_HOME=tmp`），绝不碰真实会话。
-- **性能剖析**：`perf*.mjs` 系列（帧结构、索引耗时、fork 前缀体积、`findSessionDir` 成本）。
-- **日志**：宿主 `~/.dsh/logs/desktop-next.log`（及按日 `.jsonl`），插件行都带 `[dsh-session-manager]` 前缀；客户端埋点只写浏览器 Console（`reportPerf` 输出各步耗时），不落盘。
-
-> 测试脚本位于工作区根目录（`C:\Users\MX\`），不在本仓库内。
+- **Syntax**: `node --check index.js && node --check client.js`
+- **Test suite**: `npm test` (or `node test/run-all.mjs`). Every case builds its own throwaway `DSH_HOME` under the system temp directory, so **real sessions are never touched**, and any failed assertion makes the run exit non-zero.
+  - `test/rollback-pending.test.mjs` — the pending-undo registry (14 assertions): begin / list / undo (files go back to their pre-rollback content) / duplicate undo → 404 / clear / invalid ids
+  - `test/undo-rollback.test.mjs` — rollback then undo (14 assertions): the pre-rollback snapshot is recorded, blobs survive the rollback, a file the AI created is deleted on rollback and restored on undo, only the latest record is kept
+  - `test/snapshot-limit.test.mjs` — source-file snapshots have no size cap (9 assertions): a 10 MB file is still snapshotted, the blob's content matches its sha256 name, no `.tmp-` leftovers, no warnings
+- **Destructive tests always point `DSH_HOME` at a temp copy** (`fs.cpSync` of `sessions/` + `storages/`, then `process.env.DSH_HOME = tmp`); real sessions are never touched.
+- **Logs**: host `~/.dsh/logs/desktop-next.log` (plus daily `.jsonl`); every plugin line carries the `[dsh-session-manager]` prefix; client instrumentation only writes to the browser Console (`reportPerf` prints the timing of each step) and never touches disk.
 
 ---
 
-## 七、已知限制
+## VII. Known limitations
 
-1. **终端命令**（bash/pwsh）造成的文件修改无法跟踪与回滚。
-2. 回滚会把文件恢复为快照时的状态，对话期间对同一文件的**手动修改会被覆盖**（git 语义）。
-3. 快照只覆盖插件启用之后的会话活动，且**只认绝对路径**；源文件快照不设大小上限（v60 起），改动超大文件时 `blobs/` 会占用等量磁盘。
-4. 附件限制**对齐官方**：图片单张 20 MB、单条最多 20 张、总量 200 MB（`maxImageBytes` / `maxImagesPerMessage` / `maxMessageImageBytes` 默认值）；普通文件单件 200 MB 防护上限。
-5. 快照按**内容哈希**命名存在 `history-file/blobs/` 里（不落地成同名文件，也不写入工作区），对应关系看 `manifest.jsonl` 的 `path`；`blob:null` 表示改前文件不存在。
-6. **v55 之前已随 fork 丢失的历史备份无法找回**；v55 起不再发生。
-7. **回滚的撤销窗口只到"发出下一条消息"为止**：`last-rollback.json` 与待确认状态都只保留最近一次；在子会话里发出新消息后，原会话与其文件备份立即永久删除，撤销按钮消失。若在撤销前手动删掉子会话，待确认状态会自动清理，原会话恢复显示（可手动删除）。
-8. 极罕见的「幽灵行」：被删会话若在宿主内存中仍 live，重连后可能回显，重启即清（宿主未提供移除 live 会话的公开 API）。
-9. **「未分组」分组默认隐藏**（`SE_HIDE_UNGROUPED` 开关在 `client.js`）：它装的是官方创建路径漏登记的 stray，隐藏是纯展示、不删数据；组内会话仍在磁盘上。
-10. 界面文案中文硬编码（插件列表的标题/描述有中英双语）。
-11. 长会话回滚的 fork 重建耗时（1~3 秒级）是官方成本，插件只能给进度提示。
-12. 待发附件的跨重启恢复依赖附件对象仍在磁盘（`attachments/v1`）；若被外部清理，重启后只少那个附件、不阻断发送。
+1. File modifications made by **terminal commands** (bash/pwsh) cannot be tracked or rolled back.
+2. Rollback restores files to their state at snapshot time, so **manual modifications** to the same file during the conversation **are overwritten** (git semantics).
+3. Snapshots only cover session activity after the plugin was enabled, and **only absolute paths are recognized**; source-file snapshots have no size cap (since v60), so modifying very large files makes `blobs/` occupy an equivalent amount of disk.
+4. Attachment limits are **aligned with official**: 20 MB per image, at most 20 images per message, 200 MB total (the `maxImageBytes` / `maxImagesPerMessage` / `maxMessageImageBytes` defaults); plain files have a 200 MB per-file guard limit.
+5. Snapshots are named by **content hash** and stored under `history-file/blobs/` (they don't land as same-named files, nor are they written into the workspace); see `path` in `manifest.jsonl` for the mapping; `blob:null` means the file didn't exist before the change.
+6. **Historical backups already lost to forks before v55 cannot be recovered**; this no longer happens from v55 on.
+7. **The undo window for a rollback only lasts until "the next message is sent"**: both `last-rollback.json` and the pending state keep only the most recent one; once a new message is sent in the child session, the original session and its file backups are permanently deleted immediately and the undo button disappears. If you manually delete the child session before undoing, the pending state is cleaned up automatically and the original session reappears (you can delete it manually).
+8. The extremely rare "ghost row": if a deleted session is still live in host memory, it may reappear after reconnecting; a restart clears it (the host provides no public API for removing live sessions).
+9. **The "Ungrouped" group is hidden by default** (the `SE_HIDE_UNGROUPED` switch in `client.js`): it holds the strays that the official creation path failed to register; hiding is display-only and deletes no data — the sessions in that group are still on disk.
+10. UI text is hardcoded in Chinese (the plugin list's title/description are bilingual).
+11. The fork rebuild time for long-conversation rollbacks (on the order of 1–3 seconds) is an official cost; the plugin can only show a progress notice.
+12. Cross-restart recovery of pending attachments depends on the attachment objects still being on disk (`attachments/v1`); if they are cleaned up externally, after a restart only that attachment is missing and sending is not blocked.
 
 ---
 
-## 八、目录结构
+## VIII. Directory structure
 
 ```
 dsh-session-manager/
-├── index.js           宿主侧：删除/登记/快照/回滚端点 + 事件监听
-├── client.js          客户端：按钮、编辑框、弹窗、进度提示、附件回填
-├── cordis.patch.yml   bundle 声明
-├── package.json       插件清单（bundle 补丁 + 客户端入口）
-├── locale/{zh,en}.json 插件显示名与描述
-├── icon.svg           图标
-├── README.md          本文件（功能 + 架构 + 维护红线）
-├── INSTALL.md         安装/配置/排障
-├── HANDOFF.md         逐版本开发记录与踩坑（最详细）
+├── index.js           Host side: delete/registration/snapshot/rollback endpoints + event listeners
+├── client.js          Client side: buttons, editor, dialogs, progress notices, attachment refill
+├── cordis.patch.yml   Bundle declaration
+├── package.json       Plugin manifest (bundle patch + client entry)
+├── locale/{zh,en}.json Plugin display name and description
+├── icon.svg           Icon
+├── README.md          This file (features + architecture + maintenance hard rules)
+├── README.zh-CN.md    Chinese version
+├── INSTALL.md         Installation/configuration/troubleshooting
+├── INSTALL.zh-CN.md   Chinese version
+├── HANDOFF.md         Version-by-version development log and pitfalls (the most detailed)
+├── HANDOFF.zh-CN.md   Chinese version
+├── test/              Endpoint tests + runner (`npm test`)
 ├── .gitignore
-└── .gitattributes     统一 LF，避免 Windows 换行符污染 diff
+└── .gitattributes     Unified LF, to keep Windows line endings from polluting diffs
 ```
 
 ---
 
-## 九、下一步方向（按价值排序）
+## IX. Next steps (ordered by value)
 
-1. **文件版本浏览器**：列出某文件的全部备份版本（时间/轮次/预览），手动挑版恢复——数据已齐（manifest + blobs），缺的只是界面。
-2. 文案本地化：宿主 `ctx.locale` 服务可注册词条，跟随界面语言。
-3. 终端命令的文件跟踪：回合级工作目录快照（成本高，需权衡）。
-4. 批量删除：`shell.overlay` 里做带列表的多选对话框。
+1. **File version browser**: list every backup version of a file (time/turn/preview) and pick one to restore manually — the data is all there (manifest + blobs), only the UI is missing.
+2. Text localization: the host's `ctx.locale` service can register entries and follow the UI language.
+3. File tracking for terminal commands: turn-level working-directory snapshots (expensive, needs a tradeoff).
+4. Batch deletion: a multi-select dialog with a list in `shell.overlay`.

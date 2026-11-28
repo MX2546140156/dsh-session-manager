@@ -1,384 +1,386 @@
-# DSH 会话管理插件 — 交接文档
+**English** | [简体中文](HANDOFF.zh-CN.md)
 
-> 供下一个 agent 继续工作的完整上下文。读这一份即可接手。
-> 包名 `dsh-session-manager`（v18 前叫 `dsh-session-delete`，显示名「会话管理」）。
+# DSH Session Manager Plugin — Handoff Document
 
-## 一、任务与结果
+> Complete context for the next agent to keep working. Reading this one document is enough to take over.
+> Package name `dsh-session-manager` (before v18 it was `dsh-session-delete`; display name 「会话管理」 / "Session Manager").
 
-**目标**：给 DSH（DeepSeek Harness）桌面版加"删除会话"能力——官方只有归档，没有删除。
+## 1. Task and Results
 
-**当前状态**：✅ 已完成并通过用户实测。
+**Goal**: add a "delete session" capability to the DSH (DeepSeek Harness) desktop app — officially there is only archive, no delete.
 
-- 会话行悬停出现垃圾桶按钮，点击弹出应用风格确认框，确认后永久删除
-- 删除后侧栏与归档列表**自动刷新**，无需重启、无需刷新页面
-- **输入框不再被卡死**（这是整个过程中最难的一条）
+**Current status**: ✅ Done and verified by the user's own testing.
 
-**用户最后反馈**：「完全没有问题」（v12）→ 要求两处调整（v13）→ **v13 已验证通过**。
+- Hovering a session row shows a trash-can button; clicking it opens an app-styled confirmation dialog, and confirming deletes the session permanently
+- After deletion the sidebar and the archive list **refresh automatically** — no restart, no page reload
+- **The composer is no longer frozen** (this was the hardest item in the whole process)
 
-v13 的两处改动：
-1. 确认弹窗两个按钮互换位置 ✅
-2. 未归档的会话也开放删除 ✅
+**User's last feedback**: 「完全没有问题」 (absolutely no problem) (v12) → asked for two adjustments (v13) → **v13 verified and passed**.
 
-v14：**修复"删除后幽灵行出现在未分组/归档视图、要重启才消失"**。改动全在宿主侧，客户端未动（详见坑 9）。**用户已实测：「没有问题」✅**
+The two v13 changes:
+1. Swapped the positions of the two buttons in the confirmation dialog ✅
+2. Unarchived sessions can be deleted as well ✅
 
-v15：确认弹窗**去掉背景遮罩**（应用户要求）。`.dsh-sd-backdrop` 不再设 `background`（保留全屏透明命中层：点对话框外/Esc 关闭行为不变）；因失去压暗对比，卡片阴影从 `0 12px 32px .18` 加强为 `0 12px 36px .25 + 0 2px 8px .12`。仅改 client.js 的 CSS 与注释。
+v14: **Fixed "after deletion a ghost row appears in the Ungrouped/archive views and only disappears after a restart"**. All changes were host-side; the client was untouched (see pitfall 9 for details). **The user tested it: 「没有问题」 (no problem) ✅**
 
-v16：弹窗卡片背景 `--dsw-alias-bg-overlay` → **`--dsw-alias-bg-layer-2`**（应用户要求"纯白 + 适配亮暗主题"）。该 token 是宿主 Modal（`dsh-client-ui-primitives/Modal.module.css` 的 `.dialog`）同款：亮色 = 纯白 `#fff`（neutral-bluish-00），暗色 = 浮层面色 `#2c2c2e`（neutral-bluish-850）。仅改 client.js 一行 CSS + 注释。**用户已验证 ✅**
+v15: the confirmation dialog **drops the backdrop dimming** (at the user's request). `.dsh-sd-backdrop` no longer sets `background` (the full-screen transparent hit layer stays: clicking outside the dialog / Esc still closes it); because the dimming contrast is gone, the card shadow was strengthened from `0 12px 32px .18` to `0 12px 36px .25 + 0 2px 8px .12`. Only CSS and comments in client.js changed.
 
-v17：**插件显示名改为「会话管理」**（应用户要求）。`locale/{zh,en}.json` 的 title（zh：会话管理 / en：Session Manager）+ `package.json` 的 `meta.title`/`meta.description`/`description` 一并更新；三处旧文案都是 v1 时代"归档并删除"的过时描述，已改为现状（永久删除 + 即时刷新）。
+v16: the dialog card background `--dsw-alias-bg-overlay` → **`--dsw-alias-bg-layer-2`** (at the user's request: "pure white + adapt to light and dark themes"). That token is the same one the host Modal uses (`.dialog` in `dsh-client-ui-primitives/Modal.module.css`): light = pure white `#fff` (neutral-bluish-00), dark = floating-surface color `#2c2c2e` (neutral-bluish-850). Only one line of CSS plus a comment in client.js changed. **The user verified it ✅**
 
-v18（当前）：**包名也改为 `dsh-session-manager`**（应用户要求，v17 时曾保留包名）。这是一次完整改名，涉及六处联动，全部完成：
+v17: **the plugin display name changed to 「会话管理」** (at the user's request). The title in `locale/{zh,en}.json` (zh: 会话管理 / en: Session Manager) plus `meta.title`/`meta.description`/`description` in `package.json` were all updated together; all three old strings were outdated v1-era "archive and delete" descriptions and were rewritten to match reality (permanent delete + instant refresh).
 
-1. 源码目录 `C:\Users\MX\dsh-session-delete` → **`C:\Users\MX\dsh-session-manager`**
-2. 源码内自标识 15 处（package.json name、cordis.patch.yml id/name、index.js 的 `export const name` 与日志前缀、client.js 的 ModuleLoader id / `style.dataset.plugin` / effect key / 日志前缀）——脚本替换，`node --check` 通过
-3. profile `package.json`：dependencies 键 + link 路径 + bundles 列表
-4. profile `pnpm-lock.yaml`：importers 段 3 行
-5. junction 重建：`profiles\desktop\node_modules\dsh-session-manager` → 源码目录（旧的已 rmdir）
-6. 宿主日志确认启动无错误（Host ready；`next-ui-diagnostic` 的 `plugins=false` 是"远程控制"对话框的 UI 探针，与插件无关）
+v18 (current): **the package name was also changed to `dsh-session-manager`** (at the user's request; in v17 the package name had been left alone). This was a full rename touching six linked places, all of them done:
 
-**插槽 id 保留 `session-delete` 未改**（slot 占位符 id 是任意唯一名，改它无收益；HANDOFF 的 `cordis_inspect_query` 验证命令因此仍然有效）。
+1. Source directory `C:\Users\MX\dsh-session-delete` → **`C:\Users\MX\dsh-session-manager`**
+2. 15 self-identifiers inside the source (package.json name, cordis.patch.yml id/name, `export const name` and the log prefix in index.js, the ModuleLoader id / `style.dataset.plugin` / effect key / log prefix in client.js) — replaced by script, `node --check` passes
+3. profile `package.json`: the dependencies key + link path + bundles list
+4. profile `pnpm-lock.yaml`: 3 lines in the importers section
+5. junction rebuilt: `profiles\desktop\node_modules\dsh-session-manager` → source directory (the old one was rmdir'd)
+6. Host log confirms startup without errors (Host ready; `plugins=false` from `next-ui-diagnostic` is a UI probe of the "remote control" dialog and has nothing to do with this plugin)
 
-v19（当前）：**对话编辑重发 + 回滚 + 文件回滚（git-like 快照）**。功能与机制见"四、架构"新增小节。要点：
+**The slot id stays `session-delete`, unchanged** (a slot placeholder id is just an arbitrary unique name, so changing it buys nothing; because of this the `cordis_inspect_query` verification command in this HANDOFF still works).
 
-- **记录**：宿主监听 `session/event` 的 `tool/call`（执行**前**发布），对 `str_replace_editor`/`write`/`edit` 三类文件工具做改前快照 → `~/.dsh/file-history/<sessionId>/`（manifest.jsonl + blobs/<sha256>，按内容哈希去重；blob=null 表示当时文件不存在）
-- **回滚**：`POST /api/session-files-restore {sessionId, keepSeq}` 撤销 seq > keepSeq 的全部文件修改（每 path 取其后第一次修改前的状态）
-- **编辑重发**：每轮尾部按钮 → 预填该轮用户消息（`POST /api/session-turn-info`）→ fork 截到该轮前（`sessions.fork({atSeq: beforeSeq})`）+ 恢复文件 + openSession + prompt 重发 + 删原会话；**首轮编辑**无前缀可保留，改走 `sessions.create` 同工作区开新会话
-- **回滚到此**：每轮尾部按钮 → 恢复文件（keepSeq=该轮尾 seq）→ fork（atSeq=该轮尾 seq）→ openSession → 删原会话
-- **UI**：`conversation.chat.turnTail` 插槽（每轮结尾、内建"分支"按钮旁）两个图标按钮；确认对话框扩展支持 textarea（v19 前只有确认/取消）
-- **护栏**：会话运行中（`running`）禁止编辑/回滚；非绝对路径不快照；单文件快照上限 8MB
-- **已知限制**：终端命令（bash/pwsh）的文件修改无法跟踪回滚；快照只覆盖 v19 启用之后的会话活动；fork 产生新 sessionId（原会话删除、新会话顶替）；快照恢复会覆盖对话期间的手动改动（git-like 语义）
+v19 (current): **edit & resend of a conversation turn + rollback + file rollback (git-like snapshots)**. Features and mechanics are in the new subsections of "4. Architecture". Key points:
 
-v20（当前）：**编辑/回滚按钮从轮尾插槽改挂到每条用户消息下、与内置「复制」并排**（用户指定位置）。要点：
+- **Recording**: the host listens to `tool/call` on `session/event` (published **before** execution) and takes a pre-change snapshot for the three file tools `str_replace_editor`/`write`/`edit` → `~/.dsh/file-history/<sessionId>/` (manifest.jsonl + blobs/<sha256>, deduplicated by content hash; blob=null means the file did not exist at that moment)
+- **Rollback**: `POST /api/session-files-restore {sessionId, keepSeq}` undoes every file modification with seq > keepSeq (for each path, take the state before its first modification after that point)
+- **Edit & resend**: a button at the tail of each turn → prefill that turn's user message (`POST /api/session-turn-info`) → fork truncated to before that turn (`sessions.fork({atSeq: beforeSeq})`) + restore files + openSession + prompt with the new text + delete the original session; **editing the first turn** has no prefix to keep, so it goes through `sessions.create` to open a new session in the same workspace
+- **Roll back to here**: a button at the tail of each turn → restore files (keepSeq = that turn's last seq) → fork (atSeq = that turn's last seq) → openSession → delete the original session
+- **UI**: two icon buttons in the `conversation.chat.turnTail` slot (at the end of each turn, next to the built-in "branch" button); the confirmation dialog was extended to support a textarea (before v19 it only had confirm/cancel)
+- **Guardrails**: no edit/rollback while the session is running (`running`); non-absolute paths are not snapshotted; per-file snapshot cap 8MB
+- **Known limits**: file changes made by terminal commands (bash/pwsh) cannot be tracked and rolled back; snapshots only cover session activity after v19 was enabled; fork produces a new sessionId (the original session is deleted and the new one takes its place); snapshot restore overwrites manual edits made during the conversation (git-like semantics)
 
-- 该位置应用**没有插槽**（MessageIconActions 的 extraActions 只接了助手回合尾部），故改用 DOM 注入：锚点是稳定 data 属性——用户消息操作行是全界面唯一的 `[data-clock="start"]`，轮号取外层 `[data-chat-turn]`，并要求 `[data-chat-flow-kind="user"]`（排除 steering 注入消息）
-- 按钮样式克隆内建 `.action` 规格（28px 方形、15px 图标、hover `interactive-bg-hover`），类名 `.dsh-sd-mactions`/`.dsh-sd-maction`
-- React 重渲染会抹掉注入节点 → MutationObserver 观察后自动补挂（随插件 effect 生命周期清理）
-- 语义调整：**铅笔=编辑重发**（改写这条消息，其后对话与文件回滚后重发）；**回转箭头=撤销此轮**（删除这条消息及其后对话，文件一并回滚，不重发）。首轮操作无前缀可保留 → 恢复全部文件 + `sessions.create` 开新会话
-- turnTail 插槽注册已移除；对话框/编排链路/宿主端点不变
+v20 (current): **the edit/rollback buttons moved from the turn-tail slot to under each user message, side by side with the built-in 「复制」 (Copy)** (the position the user specified). Key points:
 
-v21（当前）：**编辑改为消息原地内联编辑器**（布局参考 ZCode 项目的 ChatPromptEditor）。要点：
+- The app has **no slot** at that position (MessageIconActions' extraActions only hooks the assistant turn tail), so DOM injection was used instead: the anchor is a stable data attribute — the user-message action row is the only `[data-clock="start"]` in the whole UI, the turn number comes from the outer `[data-chat-turn]`, and `[data-chat-flow-kind="user"]` is also required (to exclude steering-injected messages)
+- Button styles clone the built-in `.action` spec (28px square, 15px icon, hover `interactive-bg-hover`); class names `.dsh-sd-mactions`/`.dsh-sd-maction`
+- React re-renders wipe out the injected nodes → a MutationObserver watches and re-attaches them automatically (cleaned up with the plugin effect lifecycle)
+- Semantics adjusted: **pencil = edit & resend** (rewrite this message; the conversation and files after it are rolled back, then it is resent); **curved arrow = undo this turn** (delete this message and everything after it, roll the files back as well, do not resend). A first-turn operation has no prefix to keep → restore all files + `sessions.create` to open a new session
+- The turnTail slot registration was removed; the dialog / orchestration chain / host endpoints are unchanged
 
-- 点铅笔 → 该条用户消息原地变成编辑框（圆角壳：附件 chips 区 + 自增高 textarea + 底部工具栏「可拖入文件或粘贴图片…」提示 + 取消/发送按钮）；原消息内容用 `.dsh-sd-editing > :not(.dsh-sd-editor)` 隐藏
-- **附件支持**：粘贴图片、拖入文件（编辑器上 dragover/drop，高亮边框）；图片（png/jpeg/webp/gif）→ base64 内联 prompt content `{type:'image', mediaType, data, name}`；其他文件 → `fileUpload.upload(childId, file, name)` 取 receiptId → `{type:'file', receiptId}`；附件上限 10 个、单文件 8MB；chips：图片 48px 缩略图、文件 pill，右上角悬浮 × 移除
-- **交互**：Enter 发送（`isComposing` 保护中文组字）、Shift+Enter 换行、Esc 取消、取消按钮/发送失败时编辑框保留可重试
-- 发送链路：恢复文件 → fork/create → openSession → 上传非图片附件 → `session.prompt(attachments先、text后, 'queue')` → 删原会话
-- 客户端 inject 新增 `fileUpload`（`fileUpload.upload(sessionId, File, name)` → `{receiptId}`）
-- 自愈：React 重渲染抹掉编辑器节点时，scan() 检测到后自动退出编辑态（避免隐藏规则吞掉整条消息）
+v21 (current): **editing became an in-place inline editor on the message itself** (layout inspired by the ChatPromptEditor of the ZCode project). Key points:
 
-v22：轮末存档（turn/end 时把该轮修改文件的最新版以 `文件名-vN` 存进会话目录 history-file/）。**已被 v23 移除**——改为快照直接进会话目录 + 回滚消费版本。
+- Clicking the pencil → that user message turns into an edit box in place (rounded shell: attachment chips area + self-growing textarea + bottom toolbar with the hint 「可拖入文件或粘贴图片…」 (drag files in or paste images…) + cancel/send buttons); the original message content is hidden with `.dsh-sd-editing > :not(.dsh-sd-editor)`
+- **Attachment support**: paste images, drag files in (dragover/drop on the editor, highlighted border); images (png/jpeg/webp/gif) → base64 inline prompt content `{type:'image', mediaType, data, name}`; other files → `fileUpload.upload(childId, file, name)` to get a receiptId → `{type:'file', receiptId}`; attachment cap 10, single file 8MB; chips: 48px thumbnail for images, pill for files, with a floating × in the top-right corner to remove
+- **Interaction**: Enter sends (`isComposing` protects Chinese IME composition), Shift+Enter inserts a newline, Esc cancels, and on cancel-button/send failure the edit box stays with its content for a retry
+- Send chain: restore files → fork/create → openSession → upload non-image attachments → `session.prompt(attachments first, text after, 'queue')` → delete the original session
+- The client inject gained `fileUpload` (`fileUpload.upload(sessionId, File, name)` → `{receiptId}`)
+- Self-healing: when a React re-render wipes out the editor node, scan() detects it and leaves edit mode automatically (so the hide rule cannot swallow the whole message)
 
-v23（当前）：**快照移入会话目录 + 回滚消费版本**（应用户要求，替代 v22 的轮末版本存档）。要点：
+v22: end-of-turn archiving (on turn/end, save the latest version of each file modified in that turn into the session directory history-file/ as `filename-vN`). **Removed by v23** — replaced by snapshots going straight into the session directory + rollback consuming versions.
 
-- 快照位置改为 `<会话目录>/history-file/`（manifest.jsonl + blobs/）——随会话删除自动消失，session-delete 里的单独清理步骤已移除
-- **v22 的轮末版本存档（-vN 文件）已整体移除**（archiveTurnFiles / turn/end 钩子）
-- **回滚即消费**：`session-files-restore` 恢复完成后，把账本中 seq > keepSeq 的条目移除、只被它们引用的 blob 删除——history-file/ 里只保留未回滚的版本
-- 旧位置 `~/.dsh/file-history` 在插件启动时一次性清理
+v23 (current): **snapshots moved into the session directory + rollback consumes versions** (at the user's request, replacing v22's end-of-turn version archiving). Key points:
 
-v24（当前）：**撤销此轮回滚后，回滚的内容自动进入编辑框**。要点：
+- The snapshot location is now `<session directory>/history-file/` (manifest.jsonl + blobs/) — it disappears together with the session, and the separate cleanup step in session-delete was removed
+- **v22's end-of-turn version archiving (-vN files) was removed wholesale** (archiveTurnFiles / the turn/end hook)
+- **Rollback consumes**: after `session-files-restore` finishes restoring, entries with seq > keepSeq are removed from the ledger and blobs referenced only by them are deleted — history-file/ keeps only the versions that were not rolled back
+- The old location `~/.dsh/file-history` is cleaned up once at plugin startup
 
-- ↺ 流程改为：恢复文件到该轮之前 → fork **保留这条消息本身**（`atSeq = info.userSeq`，只截掉它的响应及之后）→ 打开子会话 → 删原会话 → 轮询等新会话渲染出这条消息后**自动打开内联编辑框**（内容已预填）——用户可修改后重发（走正常编辑链路）或取消（消息保留在会话末尾、未获回复，可后续再处理）
-- fork 子会话保留原事件 seq/turn，`data-chat-turn` 轮号不变，轮询选择器 `[data-chat-flow-kind="user"][data-chat-turn="N"]` 直接受益
-- 编辑器打开逻辑拆为 `openEditor(flowItem, sessionId, info)`（✏️ 与回滚自动编辑共用）；首轮撤销不再需要 create 兜底（userSeq 始终存在）
-- openUndo 弹窗文案与 ↺ 工具提示同步更新
+v24 (current): **after undoing a turn's rollback, the rolled-back content lands in the edit box automatically**. Key points:
 
-v25（当前）：**撤销此轮回滚后，内容预填到底部输入框**（v24 的"保留消息+自动编辑框"方案被否——消息仍留在对话窗口里，且 fork 保留消息会留下"已完成，用时1秒"的合成尾迹）。要点：
+- The ↺ flow became: restore files to before that turn → fork while **keeping this message itself** (`atSeq = info.userSeq`, truncating only its response and everything after) → open the child session → delete the original session → poll until the new session renders this message, then **open the inline editor automatically** (content already prefilled) — the user can edit and resend (through the normal edit chain) or cancel (the message stays at the end of the conversation without a reply and can be handled later)
+- The forked child session keeps the original events' seq/turn, so the `data-chat-turn` turn number is unchanged, which the polling selector `[data-chat-flow-kind="user"][data-chat-turn="N"]` benefits from directly
+- The editor-open logic was split out into `openEditor(flowItem, sessionId, info)` (shared by ✏️ and the automatic post-rollback editing); undoing the first turn no longer needs the create fallback (userSeq always exists)
+- The openUndo dialog copy and the ↺ tooltip were updated in sync
 
-- ↺ 流程回归截断式 fork（`atSeq = beforeSeq`，回合边界，无合成尾迹）→ 打开子会话 → 删原会话
-- **预填方式**：在 `openSession` **之前**写 `localStorage['dsh.conversation.' + childId] = JSON.stringify({draft: text, view: null, viewRequest: null})`——这是会话草稿 store（`dsh-client-store` defineStore，裸 state JSON 持久化）的持久层，composer 挂载创建 store 时水合，输入框即出现原文；用应用自己的发送键发出
-- 时序关键：必须在 openSession 之前写（store 只在创建时水合一次）
-- `openEditor` 仍由 ✏️ 使用（openEditorWhenReady 已删）
+v25 (current): **after undoing a turn's rollback, the content is prefilled into the bottom composer** (v24's "keep the message + auto editor" approach was rejected — the message still sat in the conversation window, and keeping a message across a fork left a synthetic 「已完成，用时1秒」 (completed, took 1s) trail). Key points:
 
-v26（当前）：**修复回滚后"已完成，用时X秒"残留**。根因：`turnInfo` 的 beforeSeq 取"用户消息的前一条事件"，但 `turn/start` 与用户消息之间常穿插其他事件（如 agent/inbox/spliced），导致 fork 边界落在**未闭合的轮次中间**——fork 的"闭合断尾"机制给这个断头轮补出合成的 turn/end（界面渲染为"已完成，用时1秒"行）。修复：beforeSeq 改取 **turn/start 之前**的事件（回合间边界），fork 前缀不再含未闭合轮次；编辑重发的恢复范围也随之完整覆盖整轮。已用真实日志验证截断前缀不含边界轮的 turn/start。
+- The ↺ flow returned to a truncating fork (`atSeq = beforeSeq`, the turn boundary, no synthetic trail) → open the child session → delete the original session
+- **How the prefill works**: **before** `openSession`, write `localStorage['dsh.conversation.' + childId] = JSON.stringify({draft: text, view: null, viewRequest: null})` — that is the persistence layer of the conversation draft store (`dsh-client-store` defineStore, plain state JSON persistence); when the composer mounts and creates the store it hydrates, and the original text appears in the composer; the user sends it with the app's own send key
+- Timing is critical: it must be written before openSession (the store hydrates only once, at creation)
+- `openEditor` is still used by ✏️ (openEditorWhenReady was deleted)
 
-v27（当前）：**修复回滚后出现两条内容（排队气泡 + 输入框）**。根因：宿主 inbox 的排队消息由日志里的 `agent/inbox/spliced` 事件重建，fork 前缀中未消费的插入事件会被子会话继承为"排队中"气泡（用户连续快速测试时留下的排队残留被复制）。修复：回滚/编辑打开子会话后调用 `clearInheritedQueue(childId)`——枚举子会话 inbox 的 `next-turn` 条目并逐个 `session.updateQueue(item.id, {kind:'remove'})` 移除（回滚语义=撤销截断点之后的全部内容，继承的排队项属于被撤销的未来）。
+v26 (current): **fixed the leftover 「已完成，用时X秒」 (completed, took Xs) after a rollback**. Root cause: `turnInfo`'s beforeSeq took "the event just before the user message", but other events are often interleaved between `turn/start` and the user message (e.g. agent/inbox/spliced), so the fork boundary landed **in the middle of an unclosed turn** — fork's "close the dangling tail" mechanism then synthesized a turn/end for that headless turn (rendered in the UI as the 「已完成，用时1秒」 line). Fix: beforeSeq now takes the event **before turn/start** (the between-turns boundary), so the fork prefix no longer contains an unclosed turn; the restore range for edit & resend now also covers the whole turn completely. Verified against real logs that the truncated prefix contains no turn/start of the boundary turn.
 
-v28（当前）：**删除当前打开的会话时，先在其所属工作区创建新会话并切换过去，再删除**——窗口切到空白新会话，不再残留已删会话的内容。非当前会话的删除行为不变。实现：插槽组件拿不到 pluginCtx，新增 `pluginServices` 桥（factory 级变量，apply 时赋值）供删除按钮访问 sessions/uiWorkspace/workspaces 服务。
+v27 (current): **fixed two copies of the content appearing after a rollback (queued bubble + composer)**. Root cause: queued messages in the host inbox are rebuilt from `agent/inbox/spliced` events in the log, and unconsumed splice events in the fork prefix are inherited by the child session as a "queued" bubble (queue leftovers from the user's rapid repeated testing were copied). Fix: after a rollback/edit opens the child session, call `clearInheritedQueue(childId)` — enumerate the child session inbox's `next-turn` entries and remove each with `session.updateQueue(item.id, {kind:'remove'})` (rollback semantics = undo everything after the truncation point; inherited queued items belong to the undone future).
 
-v30（当前）：**用户消息操作行按钮顺序调整**（应用户要求）：编辑/撤销组从复制按钮之前移到**之后**——顺序为 [复制] [✏️编辑] [↺撤销]。
+v28 (current): **when deleting the currently open session, first create a new session in its workspace and switch to it, then delete** — the window switches to a blank new session and no longer keeps the deleted session's content. Deleting non-current sessions is unchanged. Implementation: slot components cannot reach pluginCtx, so a `pluginServices` bridge was added (a factory-level variable assigned during apply) giving the delete button access to the sessions/uiWorkspace/workspaces services.
 
-v31（当前）：**按钮顺序定为 [复制] [↺撤销] [✏️编辑]**（撤销在中间，应用户要求）。
+v30 (current): **button order in the user-message action row adjusted** (at the user's request): the edit/undo group moved from before the copy button to **after** it — order is [Copy] [✏️ Edit] [↺ Undo].
 
-v32（当前）：**修复"点编辑没反应"**。根因：enterEdit 在点击时捕获消息行节点，turn-info 是异步请求——React 在请求期间重渲染消息列表（时间戳刷新等即可触发）会替换行节点，编辑器被挂到**已脱离文档的旧节点**上，完全不可见且无报错。修复：
+v31 (current): **button order fixed as [Copy] [↺ Undo] [✏️ Edit]** (undo in the middle, at the user's request).
 
-- 打开编辑框前按轮号**现查**活的消息行（不依赖点击时捕获的节点）
-- openEditor 增加 **300ms 看门狗**（ensureAttached）：定时核对编辑器是否仍挂在活的行上，React 换节点/重置 class 时自动搬迁编辑器并重打 `dsh-sd-editing` 标记；teardown 时清理看门狗
-- openEditor 包 try/catch，异常反馈到按钮（红+tooltip），不再静默
+v32 (current): **fixed "clicking edit does nothing"**. Root cause: enterEdit captured the message row node at click time, and turn-info is an async request — React re-rendering the message list during the request (a timestamp refresh is enough to trigger it) replaces the row node, so the editor was mounted on **an old node detached from the document**, completely invisible and with no error. Fix:
 
-v33（当前）：**编辑链路全量诊断埋点**（v32 的静态修复未命中根因）。客户端编辑链路每一步（点击、guard、turn-info、编辑器挂载、看门狗搬迁、teardown、失败原因）通过新端点 `POST /api/session-debug` 写入 `~/.dsh/logs/session-manager-debug.log`；postJson 增加 8 秒超时防悬挂。**用法律先：让用户点一次 ✏️，然后读该日志定位真实卡点，再修复并移除埋点。**
+- Before opening the editor, **look up** the live message row by turn number at that moment (do not rely on the node captured at click time)
+- openEditor gained a **300ms watchdog** (ensureAttached): it periodically checks whether the editor is still mounted on a live row and, when React swaps the node or resets the class, relocates the editor and re-applies the `dsh-sd-editing` marker; the watchdog is cleared on teardown
+- openEditor is wrapped in try/catch and exceptions are surfaced on the button (red + tooltip) instead of staying silent
 
-v34（当前）：**修复点编辑报错（诊断日志定位）**。v33 埋点一次点击即命中：`edit openEditor threw: turn is not defined`——v24 把编辑器打开逻辑拆成 `openEditor(flowItem, sessionId, info)` 时，内部 state 对象仍用简写属性 `turn`，但该作用域已无此变量，内联编辑器自 v24 起一直点开即崩（ReferenceError）。修复：state 改为 `turn: info.turn`。诊断埋点暂保留，确认可用后移除。
+v33 (current): **full diagnostic instrumentation of the edit chain** (v32's static fix missed the root cause). Every step of the client edit chain (click, guard, turn-info, editor mount, watchdog relocation, teardown, failure reason) is written to `~/.dsh/logs/session-manager-debug.log` through a new endpoint `POST /api/session-debug`; postJson gained an 8-second timeout against hangs. **Method first: have the user click ✏️ once, then read that log to locate the real blocker, then fix and remove the instrumentation.**
 
-v35（当前）：**文档更新 + 拆除诊断埋点**。编辑按钮确认可用（v34 修复生效）：
+v34 (current): **fixed the error when clicking edit (located with the diagnostic log)**. The v33 instrumentation hit on the very first click: `edit openEditor threw: turn is not defined` — when v24 split the editor-open logic into `openEditor(flowItem, sessionId, info)`, the internal state object still used the shorthand property `turn`, but that scope no longer had such a variable, so the inline editor had been crashing the moment it opened ever since v24 (ReferenceError). Fix: state now uses `turn: info.turn`. The diagnostic instrumentation is kept for now and will be removed once usability is confirmed.
 
-- 移除临时诊断端点 `/api/session-debug` 与客户端全部 `dbg` 调用；`postJson` 的 8 秒超时保留（防悬挂的永久改进）
-- `package.json` / `locale/{zh,en}.json` 描述更新为完整功能集（删除/编辑重发/撤销回滚/文件快照）
-- 新增 `README.md`：功能说明、已知限制、安装更新方式、目录结构、版本履历摘要
-- `files` 打包清单加入 README.md
+v35 (current): **documentation update + diagnostic instrumentation removed**. The edit button is confirmed working (the v34 fix took effect):
 
-v36（当前）：**确认弹窗（回滚/删除共用）按钮顺序对调**：[取消] 在左，[确认/危险] 在右。
+- Removed the temporary diagnostic endpoint `/api/session-debug` and all client-side `dbg` calls; `postJson`'s 8-second timeout is kept (a permanent anti-hang improvement)
+- `package.json` / `locale/{zh,en}.json` descriptions updated to the full feature set (delete / edit & resend / undo rollback / file snapshots)
+- Added `README.md`: feature description, known limitations, how to install/update, directory structure, version-history summary
+- README.md added to the `files` packing list
 
-v37（当前）：**删除进"更多菜单" + 提示气泡统一**。要点：
+v36 (current): **button order swapped in the confirmation dialog (shared by rollback/delete)**: [Cancel] on the left, [Confirm/Danger] on the right.
 
-- 新增菜单项插槽 `sidebar.workspaces.session.menu.item`（id `session-delete-menu`，order 500，排在归档之后）：**"删除会话"红色菜单行**（`DeleteSessionMenuItem`，纯文字、hover 用 interactive-bg-hover），点击走共享的 `openDeleteConfirm` → 确认弹窗。**行按钮保留**，两者并存
-- 删除执行逻辑提取为 factory 级共享函数 `deleteSessionViaApi` / `openDeleteConfirm`（行按钮、菜单项共用）
-- **原生 title 全部替换**为自绘深色提示气泡 `attachTooltip`（fixed 定位、挂按钮内部不进 body、悬停 500ms 显示——与内置 Tooltip 延迟一致；样式 token：tooltip-bg / tooltip-label，回退 label-primary / label-primary-foreground）。文案统一："删除会话：xxx"、"编辑消息"、"撤销此轮"；错误态仍临时用原生 title 显示 6 秒
-- 红线遵守：不导入 primitives 的 Tooltip/MenuItemButton，视觉用 token 自绘
+v37 (current): **delete moved into the "more" menu + tooltips unified**. Key points:
 
-v38（当前）：**菜单图标 + 消除双气泡**。要点：
+- Added the menu-item slot `sidebar.workspaces.session.menu.item` (id `session-delete-menu`, order 500, placed after archive): a **red "delete session" menu row** (`DeleteSessionMenuItem`, text only, hover uses interactive-bg-hover); clicking it goes through the shared `openDeleteConfirm` → confirmation dialog. **The row button is kept**; both entry points coexist
+- The delete execution logic was extracted into factory-level shared functions `deleteSessionViaApi` / `openDeleteConfirm` (shared by the row button and the menu item)
+- **All native titles were replaced** with a self-drawn dark tooltip bubble `attachTooltip` (fixed positioning, mounted inside the button and never into body, shown after 500ms of hovering — matching the built-in Tooltip delay; style tokens: tooltip-bg / tooltip-label, falling back to label-primary / label-primary-foreground). Copy unified: "Delete session: xxx", "Edit message", "Undo this turn"; the error state still temporarily uses the native title for 6 seconds
+- Hard rules respected: no importing the primitives' Tooltip/MenuItemButton; visuals drawn with tokens
 
-- "…"菜单里的"删除会话"补上垃圾桶图标（与置顶/重命名/归档的图标规格一致，15px）
-- **删除行按钮不再挂任何 tooltip**：会话行整体是应用的 HoverCard 锚点（悬停整行都会出带标题/状态的卡片，内置按钮亦然），自绘气泡与之叠加就是用户截图里的"两个 tooltip"；删除入口已由菜单自解释。失败态仍临时用原生 title 6 秒
-- 消息区的编辑/撤销按钮保留深色气泡（消息流没有 hover 卡片，无冲突）
+v38 (current): **menu icon + double tooltip eliminated**. Key points:
 
-v39（当前）：**菜单图标对齐 + 复刻"卡片让位"**。要点：
+- The "delete session" entry in the "…" menu got a trash-can icon (same icon spec as pin/rename/archive, 15px)
+- **The row delete button no longer carries any tooltip**: the whole session row is an app HoverCard anchor (hovering anywhere on the row brings up a card with title/status, and the built-in buttons behave the same), so a self-drawn bubble on top of it is exactly the "two tooltips" in the user's screenshot; the delete entry is now self-explanatory through the menu. The failure state still temporarily uses the native title for 6 seconds
+- The edit/undo buttons in the message area keep the dark bubble (the message flow has no hover card, so there is no conflict)
 
-- 菜单项 CSS 完全对齐内置 `MenuItemButton`（Menu.module.css）：`.item` 34px 高/8px 内边距/gap 6/圆角 md；图标槽 14px、色 `--dsw-alias-menu-icon`（danger 跟 error）；danger 行 hover/focus 用 `interactive-bg-hover-danger`
-- **行删除按钮恢复 tooltip**（"删除会话"，attachTooltip 挂一次）；自绘气泡样式对齐内置 Tooltip `.bubble`（13px/20px、padding 3px 7px、radius-sm、`--dsw-static-neutral-bluish-00` 字色、max-width 50vw）
-- **"卡片让位"机制复刻**：内置 Tooltip 经 React Context（TooltipSuppression）把 HoverCard 置 suppressed（`!suppressed` 才渲染卡片）——插件接不进 Context，改为等效 CSS：启动时从 `document.styleSheets` 发现 HoverCard 卡片类（特征=规则含 `--dsw-hovercard-bg`），注入 `body:has(.dsh-sd-tip) <卡片类> { display:none !important }`——气泡存在期间卡片隐藏、消失即恢复，与内置"先消卡片再出提示"一致
-- suppression 规则在 apply 的 effect 里安装（样式表未就绪则 1s 间隔重试至多 6 次）
+v39 (current): **menu icon aligned + the "card steps aside" behavior replicated**. Key points:
 
-v40（当前）：**用户消息操作行（复制/撤销/编辑）默认常显**。应用对"后面还有用户消息"的行设 `opacity:0`（悬停才显，仅最后一条常显），插件用一条 `div[data-clock="start"] { opacity: 1 !important }` 覆盖——`data-clock="start"` 是应用自己的标记（助手行用 `end`），不影响助手侧。
+- Menu-item CSS fully aligned with the built-in `MenuItemButton` (Menu.module.css): `.item` 34px high / 8px padding / gap 6 / radius md; icon slot 14px, color `--dsw-alias-menu-icon` (danger follows error); danger rows use `interactive-bg-hover-danger` on hover/focus
+- **The row delete button got its tooltip back** ("Delete session", attachTooltip mounted once); the self-drawn bubble style is aligned with the built-in Tooltip `.bubble` (13px/20px, padding 3px 7px, radius-sm, `--dsw-static-neutral-bluish-00` text color, max-width 50vw)
+- **The "card steps aside" mechanism replicated**: the built-in Tooltip sets the HoverCard to suppressed through React Context (TooltipSuppression) (the card renders only if `!suppressed`) — the plugin cannot reach into that Context, so an equivalent CSS was used: at startup, discover the HoverCard card class from `document.styleSheets` (signature = a rule containing `--dsw-hovercard-bg`) and inject `body:has(.dsh-sd-tip) <card class> { display:none !important }` — the card is hidden while the bubble exists and comes back when it disappears, matching the built-in "dismiss the card first, then show the tooltip"
+- The suppression rule is installed in an effect of apply (retrying every 1s up to 6 times if the stylesheets are not ready)
 
-v41（当前）：**助手消息操作行也默认常显**（应用经 `[data-actions-reveal="hover"]` 控制，助手操作行标记为 `data-clock="end"`）。与 v40 的用户行覆盖一并生效。
+v40 (current): **the user-message action row (copy/undo/edit) is always visible by default**. The app sets `opacity:0` on rows that have "more user messages after them" (shown on hover only; only the last one is always visible), and the plugin overrides it with a single `div[data-clock="start"] { opacity: 1 !important }` — `data-clock="start"` is the app's own marker (assistant rows use `end`), so the assistant side is unaffected.
 
-v42（当前）：**消息行新增"删除消息"按钮**（排在编辑之后）：顺序变为 [复制] [↺撤销] [✏️编辑] [🗑删除]。语义与应用侧删除区分：
+v41 (current): **assistant-message action rows are always visible by default too** (the app controls this via `[data-actions-reveal="hover"]`; assistant action rows are marked `data-clock="end"`). Takes effect together with the v40 user-row override.
 
-- **撤销此轮（↺）**：回滚文件 + 截断对话 + 消息文本预填底部输入框
-- **删除消息（🗑）**：**只截断对话，文件完全不动**（不调 `/api/session-files-restore`、不预填输入框）；AI 已做的文件改动全部保留
-- 实现：新增 `doDeleteMessage(sessionId, info)`（fork 截断 → 打开子会话 → 清继承队列 → 删原会话）与 `openDeleteMessage` 确认框（文案明确"文件不会被回滚"）；图标复用垃圾桶
+v42 (current): **added a "delete message" button to the message row** (placed after edit): the order becomes [Copy] [↺ Undo] [✏️ Edit] [🗑 Delete]. Its semantics are distinguished from app-side deletion:
 
-v43（当前）：**三个确认弹窗文案统一**（问句 + 第二行说明的两行格式）：
+- **Undo this turn (↺)**: roll back files + truncate the conversation + prefill the message text into the bottom composer
+- **Delete message (🗑)**: **truncates the conversation only, files are left completely untouched** (no `/api/session-files-restore` call, no composer prefill); every file change the AI already made is kept
+- Implementation: added `doDeleteMessage(sessionId, info)` (fork-truncate → open the child session → clear the inherited queue → delete the original session) and an `openDeleteMessage` confirmation box (whose copy states plainly "files will not be rolled back"); the icon reuses the trash can
 
-| 弹窗 | 标题 | 内容 | 确认按钮 |
+v43 (current): **copy unified across the three confirmation dialogs** (two-line format: question + second-line explanation):
+
+| Dialog | Title | Content | Confirm button |
 |---|---|---|---|
-| 删除会话 | 删除会话 | 确认删除「xxx」吗？<br>会话数据将被永久删除，不可恢复。 | 删除 |
-| 撤销此轮 | 撤销此轮 | 确认撤销此消息吗？<br>其后的对话与文件修改将回滚，消息内容会填入输入框。 | 撤销 |
-| 删除消息 | 删除消息 | 确认删除此消息吗？<br>已修改文件将会保留，不会被删除/回滚。 | 删除 |
+| Delete session | 删除会话 (Delete session) | 确认删除「xxx」吗？<br>会话数据将被永久删除，不可恢复。 (Delete "xxx"? The session data will be permanently deleted and cannot be recovered.) | 删除 (Delete) |
+| Undo this turn | 撤销此轮 (Undo this turn) | 确认撤销此消息吗？<br>其后的对话与文件修改将回滚，消息内容会填入输入框。 (Undo this message? The conversation and file modifications after it will be rolled back, and the message content will be filled into the composer.) | 撤销 (Undo) |
+| Delete message | 删除消息 (Delete message) | 确认删除此消息吗？<br>已修改文件将会保留，不会被删除/回滚。 (Delete this message? Modified files will be kept and will not be deleted/rolled back.) | 删除 (Delete) |
 
-（描述区 `white-space: pre-line` 已支持 `\n` 换行渲染）
+(The description area's `white-space: pre-line` already supports `\n` line-break rendering)
 
-v44（当前）：**回滚确认框列出将被回滚的文件**。要点：
+v44 (current): **the rollback confirmation box lists the files that will be rolled back**. Key points:
 
-- 宿主 `turnInfo` 新增 `files` 字段：复用与 `restoreFilesBefore` 同源的 `affectedFiles(sessionId, keepSeq)`（取 seq > keepSeq 中每路径最早一条），保证"列出的文件 = 实际会被回滚的文件"
-- 客户端 `openUndo` 改为**先请求轮次信息再弹窗**（原来是确认后才请求）：文案 `确认回滚到本轮对话吗？以下已修改文件将会被回滚：\n<文件清单>`；清单最多显示 8 条，超出显示"…另有 N 个文件"；无文件时显示"（没有检测到已修改的文件）"
-- `.dsh-sd-desc` 加 `max-height: 40vh; overflow-y: auto`，长清单不撑破弹窗
+- The host `turnInfo` gained a `files` field: it reuses `affectedFiles(sessionId, keepSeq)`, the same source as `restoreFilesBefore` (taking the earliest entry per path among seq > keepSeq), guaranteeing that "the listed files = the files that will actually be rolled back"
+- The client `openUndo` now **requests the turn info first and only then shows the dialog** (previously it requested only after confirmation): copy `确认回滚到本轮对话吗？以下已修改文件将会被回滚：\n<文件清单>` (Roll back to this turn? The following modified files will be rolled back: …); the list shows at most 8 entries and shows 「…另有 N 个文件」 (…plus N more files) beyond that; with no files it shows 「（没有检测到已修改的文件）」 (no modified files detected)
+- `.dsh-sd-desc` got `max-height: 40vh; overflow-y: auto` so a long list cannot burst the dialog
 
-v45（当前）：**无文件时回滚弹窗只显示问句**——"确认回滚到本轮对话吗？"（不再显示"以下已修改文件将会被回滚："与"（没有检测到已修改的文件）"）。有文件时格式不变。
+v45 (current): **with no files the rollback dialog shows only the question** — 「确认回滚到本轮对话吗？」 (Roll back to this turn?) (it no longer shows 「以下已修改文件将会被回滚：」 or 「（没有检测到已修改的文件）」). The format is unchanged when there are files.
 
-v46（当前，v47/v48 已撤销）：**修复"所有对话都看不到文件列表"**。根因（两个叠加，比表面深）：
+v46 (current; v47/v48 were reverted): **fixed "no conversation shows a file list"**. Root causes (two, stacked, deeper than they look):
 
-1. **fork 的 seed 事件不触发 `session/event` 监听器**——fork 经 `Session.fromRestore` 直接回放日志（`dsh-session/lib/index.js` 的 append 路径才 emit），子会话继承来的文件修改**从未被快照**。实测：某会话 54 次文件类调用全部落在 seed 范围内，零快照
-2. **快照存在会话目录里**——回滚/删除原会话时快照随目录消失，而 fork 子会话是新 id，从零开始
+1. **fork's seed events do not trigger `session/event` listeners** — fork replays the log directly through `Session.fromRestore` (only the append path in `dsh-session/lib/index.js` emits), so file modifications inherited by the child session were **never snapshotted**. Measured: in one session all 54 file-tool calls fell inside the seed range, with zero snapshots
+2. **Snapshots live in the session directory** — rolling back/deleting the original session makes the snapshots vanish with the directory, while the forked child session has a new id and starts from zero
 
-修复（以日志为权威来源，快照退为精确补充）：
+Fix (the log is the authoritative source; snapshots become an exact supplement):
 
-- 新增 `collectLogChanges(sessionId)`：从会话日志读全部 `tool/call`（**含 fork 继承的 seed 事件**），提取绝对路径；`affectedFiles` 改为"日志 ∪ 账本"——文件清单不再依赖快照
-- 新增 `reverseApplyFromLog(sessionId, keepSeq)`：无快照时从**当前磁盘内容**按 seq 倒序反向推算——`edit` 用 old/new 字符串换回、`str_replace_editor create` 反推为删除、`insert` 移除插入串；`write`（全量覆盖）无法反推，仅告警
-- `restoreFilesBefore` 无账本时整体走日志重建；有账本时快照缺失的文件也用日志补上
-- 实测验证：某真实会话日志扫出 54 条修改/27 个文件，按回滚点筛选准确；edit 类 30/30 可重建
+- Added `collectLogChanges(sessionId)`: read all `tool/call` from the session log (**including fork-inherited seed events**) and extract absolute paths; `affectedFiles` is now "log ∪ ledger" — the file list no longer depends on snapshots
+- Added `reverseApplyFromLog(sessionId, keepSeq)`: with no snapshot, reconstruct backwards from the **current disk content** in descending seq order — `edit` swaps the old/new strings back, `str_replace_editor create` is inverted to a delete, `insert` removes the inserted string; `write` (full overwrite) cannot be inverted and only produces a warning
+- `restoreFilesBefore` falls back entirely to log reconstruction when there is no ledger; with a ledger, files missing from the snapshot are also filled in from the log
+- Verified by measurement: a real session log yielded 54 modifications across 27 files, filtered accurately by rollback point; edit-type changes are 30/30 reconstructable
 
-**已知限制**：`write`（全量覆盖）在无快照时无法还原（弹窗仍会列出该文件，回滚时告警）；fork 前遗留的历史文件改动若为 write 类型则不可还原。
+**Known limit**: `write` (full overwrite) cannot be restored without a snapshot (the dialog still lists the file and warns during the rollback); historical file changes predating a fork cannot be restored if they are write-type.
 
-v47/v48：曾实现「提示词注入」（`conversation.composer.dock` + 包装 `shell.submit` 注入 `<injected-instructions>` 段）。**用户明确表示不要了，已整体还原到 v46 状态**。若要重做，备份在 `plugin-backups/dsh-session-delete-v48-prompt-inject-final-20261008/`。
+v47/v48: at one point 「prompt injection」 was implemented (`conversation.composer.dock` + wrapping `shell.submit` to inject an `<injected-instructions>` block). **The user explicitly said they did not want it, and it was fully reverted to the v46 state**. If it is ever redone, the backup is at `plugin-backups/dsh-session-delete-v48-prompt-inject-final-20261008/`.
 
-v49（当前）：**回滚确认弹窗新增"同时回滚已修改的文件"勾选框**（默认选中）。要点：
+v49 (current): **the rollback confirmation dialog gained a "also roll back the modified files" checkbox** (checked by default). Key points:
 
-- 勾选框只在**有文件受影响时**显示；无文件时只显示问句（沿用 v45 行为）
-- 默认选中=保持原有行为（回滚对话+文件）；取消勾选=只回滚对话、文件保持不动
-- 对话框组件 `SessionDeleteDialog` 新增 `checkbox: {label, initial}` 状态支持，`onConfirm(text, checked)` 把勾选态传给回调（仅设置了 checkbox 的弹窗会收到）
-- `doUndoTurn(sessionId, info, restoreFiles = true)` 增加开关：false 时跳过 `/api/session-files-restore`
-- **「删除消息」按钮保持截断语义不变**（用户确认）：DSH 会话日志为只追加结构（`surfaceOp` 仅 `append`，无删除语义），技术上无法在不破坏后续上下文的前提下删除中间单条消息；`feedback/message-delete` 是删除**用户反馈**的，与消息删除无关
+- The checkbox is shown only **when files are affected**; with no files only the question appears (keeping v45 behavior)
+- Checked by default = the previous behavior (roll back conversation + files); unchecked = roll back the conversation only and leave the files alone
+- The dialog component `SessionDeleteDialog` gained `checkbox: {label, initial}` state support, and `onConfirm(text, checked)` passes the checked state to the callback (only dialogs that set a checkbox receive it)
+- `doUndoTurn(sessionId, info, restoreFiles = true)` gained a switch: when false it skips `/api/session-files-restore`
+- **The 「delete message」 button keeps its truncation semantics unchanged** (confirmed by the user): the DSH session log is append-only (`surfaceOp` is only `append`, with no delete semantics), so it is technically impossible to delete a single message in the middle without breaking the following context; `feedback/message-delete` deletes **user feedback** and has nothing to do with deleting messages
 
-**当前 v49 待用户重启 DSH NEXT 验收。**
+**As of v49 this is waiting for the user to restart DSH NEXT for the acceptance check.**
 
-v50（当前）：**修复「删掉的对话重启后出现在未分组」**。用户反馈现象，附带一份外部分析（结论：stray 不是删历史造成的，而是「目录存在但从未登记进 workspace.sessionIds」）。按该结论落地三件事：
+v50 (current): **fixed 「a deleted conversation shows up under Ungrouped after a restart」**. User-reported symptom plus an external analysis (conclusion: the stray row is not caused by deleting history, but by "the directory exists yet was never registered in workspace.sessionIds"). Three things were implemented based on that conclusion:
 
-- **① 侧栏隐藏「未分组」分组**（纯展示，不删任何数据）：`client.js` 注入 `div:has(> [data-row-key='workspace:']) { display: none }`。依据：官方 `groupByWorkspace()` 把 stray 收进 `key=""` 的组，组头行是容器首个子节点，属性值恰好为 `workspace:`；组内会话行同属该容器，隐藏容器即连组头带会话一起隐藏。开关 `SE_HIDE_UNGROUPED`，改 false 即恢复显示。选择器按 0.2.0 与 0.1.5 的 `ProjectRowItem` 实测核对过（`data-row-key: workspace:${group.key}`）
-- **② 会话登记兜底**：新增宿主端点 `POST /api/session-attach`（body `{sessionId, workspaceId?}`），走 `workspaceRegistry.get()` / `resolveByPath()` + `workspace.attachSession()`，**绝不直接写 workspace.json**。客户端 `ensureRegistered()` 在「删除当前会话前开的替代会话」与「回滚/编辑重发的 fork 子会话」之后调用：先查快照是否已记账，未记账才发请求；cwd 没有对应 workspace 时只告警不阻断（`attached:false`）
-- **③ 启动后只读巡检**：`collectStrays(ctx)` 每 5 秒后跑一次，把「磁盘上有、未登记、且 origin≠subagent」的会话写进宿主日志（`console.warn`），**不删、不归档、不改登记**。本机实测 11 条（全部 0 事件空壳，与外部分析的"从未产生消息"一致）
-- **删除路径加固**：`/api/session-delete` 在「会话目录存在但 rm 失败」时**中止删除并返回 500**，不再继续 ②③④ 把登记摘干净。旧行为正是"目录还在、登记没了"→ 重启后变 stray 的唯一自造路径
-- 测试：`C:\Users\MX\test-attach.mjs` 用假 ctx 装载宿主侧，覆盖 cwd 有/无工作区、已登记、非法 id、非本地来源、删除不存在会话六种情形，全部符合预期
+- **① Hide the 「Ungrouped」 group in the sidebar** (display only, no data deleted): `client.js` injects `div:has(> [data-row-key='workspace:']) { display: none }`. Rationale: the official `groupByWorkspace()` collects strays into the group with `key=""`, that group's header row is the container's first child element, and its attribute value is exactly `workspace:`; the session rows in the group belong to the same container, so hiding the container hides the header and the sessions together. Switch `SE_HIDE_UNGROUPED`; set it to false to show them again. The selector was checked against the `ProjectRowItem` of both 0.2.0 and 0.1.5 (`data-row-key: workspace:${group.key}`)
+- **② Session registration fallback**: new host endpoint `POST /api/session-attach` (body `{sessionId, workspaceId?}`) going through `workspaceRegistry.get()` / `resolveByPath()` + `workspace.attachSession()`, and **never writing workspace.json directly**. The client's `ensureRegistered()` is called after 「the replacement session opened before deleting the current session」 and after 「the fork child session of a rollback/edit & resend」: first check whether the snapshot already has it recorded, and only send the request if it does not; when the cwd has no matching workspace it only warns and does not block (`attached:false`)
+- **③ Read-only inspection after startup**: `collectStrays(ctx)` runs once 5 seconds later and writes sessions that are "on disk, unregistered, and origin≠subagent" into the host log (`console.warn`), **deleting nothing, archiving nothing, and changing no registration**. Measured on this machine: 11 entries (all empty 0-event shells, matching the external analysis' "never produced a message")
+- **Delete path hardened**: when 「the session directory exists but rm fails」, `/api/session-delete` now **aborts the deletion and returns 500** instead of carrying on with ②③④ and clearing the registration. The old behavior was exactly "the directory is still there but the registration is gone" → the only self-inflicted path that turns a session into a stray after a restart
+- Tests: `C:\Users\MX\test-attach.mjs` loads the host side with a fake ctx and covers six cases — cwd with/without a workspace, already registered, illegal id, non-local origin, deleting a nonexistent session — all behaving as expected
 
-v51（当前）：**编辑重发与撤销回填附件**（用户反馈：回滚/编辑时附带的图片没有回到编辑框）。根因是 turn-info 只挑 `type:'text'` 的块，图片/文件块被整体丢弃。要点：
+v51 (current): **edit & resend and undo now restore attachments** (user feedback: images attached to the rolled-back/edited message did not come back into the edit box). The root cause was that turn-info only picked `type:'text'` blocks, so image/file blocks were dropped entirely. Key points:
 
-- **日志里的附件本来就是持久引用**：`{type:'image', attachment:{attachmentId:'sha256:…', mediaType, name, width, height}}`；文件同理。对象按内容寻址存在 `DSH_HOME/attachments/v1/{objects,file-objects}/<ab>/<sha256>`，不可变，所以能原样读回
-- **新端点 `POST /api/session-attachment`**（body `{attachmentId, kind}`）：只读磁盘、仅服务本地来源、读后**重算 sha256 校验**（防损坏对象被当原文回填），返回 base64。不用宿主 `attachments` 服务是因为它只提供 image 读取且需要 `ImageAttachmentRef` 全字段
-- **`turnInfo` 新增 `userAttachments`**（`blockAttachment()` 提取），编辑框 `openEditor` 异步回填 chips：图片转 `File` + `URL.createObjectURL` 缩略图，文件同样转 `File` 供重发时 `fileUpload.upload`
-- **撤销此轮**：草稿 store 只持久化 `{draft, view, viewRequest}`（无附件字段），塞多余键会被下一次持久化改写掉，所以附件改走**官方粘贴通道**——`injectAttachmentsIntoComposer()` 给 `[data-composer-input]`（Lexical 根节点）派发带 `DataTransfer` 的 paste 事件，命中官方 `clipboardData.items` → `intakeFiles` 分支，与用户手动 Ctrl+V 完全同路径。composer 未挂载时轮询等待（250ms × 40）
-- 边界：附件对象已被清理/摘要不符时只少该附件、不阻断编辑；单件上限 8MB（`ATTACHMENT_READ_LIMIT`）
-- 测试：`test-att2.mjs`（图片轮 turn-info → 读回 169949 字节、PNG 魔数校验通过；不存在/非法 id 分别 404/400）、`test-att3.mjs`（文件附件 506 字节内容正确；图文混合轮文本与附件并存）
+- **Attachments in the log are already persistent references**: `{type:'image', attachment:{attachmentId:'sha256:…', mediaType, name, width, height}}`; files work the same way. Objects are content-addressed under `DSH_HOME/attachments/v1/{objects,file-objects}/<ab>/<sha256>` and are immutable, so they can be read back exactly
+- **New endpoint `POST /api/session-attachment`** (body `{attachmentId, kind}`): reads the disk only, serves local origins only, and **recomputes the sha256** after reading (so a corrupted object cannot be filled back as the original), returning base64. The host `attachments` service is not used because it only provides image reads and requires every field of `ImageAttachmentRef`
+- **`turnInfo` gained `userAttachments`** (extracted by `blockAttachment()`), and the editor's `openEditor` fills the chips back asynchronously: images become a `File` + `URL.createObjectURL` thumbnail, and files likewise become a `File` for `fileUpload.upload` when resending
+- **Undo this turn**: the draft store persists only `{draft, view, viewRequest}` (no attachment fields), and stuffing extra keys in gets overwritten by the next persistence, so attachments go through the **official paste channel** — `injectAttachmentsIntoComposer()` dispatches a paste event carrying a `DataTransfer` at `[data-composer-input]` (the Lexical root), hitting the official `clipboardData.items` → `intakeFiles` branch, exactly the same path as a manual Ctrl+V. If the composer is not mounted it polls and waits (250ms × 40)
+- Boundaries: if an attachment object has been cleaned up or its digest does not match, only that attachment is missing and editing is not blocked; per-item cap 8MB (`ATTACHMENT_READ_LIMIT`)
+- Tests: `test-att2.mjs` (turn-info of an image turn → read back 169949 bytes with the PNG magic number validated; a nonexistent/illegal id gives 404/400) and `test-att3.mjs` (a 506-byte file attachment with correct content; a mixed text+image turn keeps both text and attachments)
 
-v52（当前）：**长会话操作卡顿**（用户反馈：窗口上下文变长后，回滚/删除对话会卡一下）。实测定位在宿主端 `turn-info`：
+v52 (current): **lagging operations on long sessions** (user feedback: once the window context grows long, rolling back/deleting a conversation stalls for a moment). Measured and located on the host side in `turn-info`:
 
-- **根因**：`turnInfo` 用 `readSessionEvents` 全量 `JSON.parse` 整篇日志，且内部又调 `affectedFiles` → `collectLogChanges` 再整篇解析一遍——**同一请求解析了两趟**。6.31MB 的日志解压后 50.3MB / 25236 行，单趟全解析约 230ms，合起来 ~920ms
-- **拆解实测**（`perf2.mjs`/`perf3.mjs`）：读文件 1ms、zstd 解压 88ms、全量 JSON.parse 229ms；而"只切行 + 正则挑 type/seq"仅 6ms，之后只精解析 4253 条 `tool/call` 只要 9ms
-- **改法**：新增 `readSessionLogText`（按文件 mtime+size 缓存的解压文本，最多留 3 个会话）、`indexSessionEvents`（切行 + 扫 `"type":"` / `"seq":` 建轻量索引，结果同样缓存）、`parseIndexedEvent`（按需精解析单行）。`turnInfo` 只解析 `turn/start` 与首条 `user/message`；`affectedFiles`/`collectLogChanges`/`reverseApplyFromLog`/`restoreFilesBefore` 全部改为接收并复用同一份索引
-- **结果**：6.31MB 会话 `turn-info` 924ms → 冷 280~340ms、缓存后 **15~75ms**；`restore` 第二次 84ms → **16ms**；删除路径本就 4~6ms（不受影响）
-- 边界：冷启动那次仍要付 zstd 解压（单帧 6.31MB 解压 ~88ms 已是 zstd 下限）；之后同会话操作都命中缓存。测试用副本 `DSH_HOME`（`test-perf-del.mjs`/`test-restore2.mjs`）做破坏性验证，未触碰真实会话
+- **Root cause**: `turnInfo` used `readSessionEvents` to `JSON.parse` the whole log, and internally called `affectedFiles` → `collectLogChanges`, which parsed the whole log again — **the same request parsed it twice**. A 6.31MB log inflates to 50.3MB / 25236 lines; one full parse takes about 230ms, so together ~920ms
+- **Breakdown measured** (`perf2.mjs`/`perf3.mjs`): reading the file 1ms, zstd decompression 88ms, full JSON.parse 229ms; whereas "just split lines + regex out type/seq" takes only 6ms, and then precisely parsing only the 4253 `tool/call` entries takes just 9ms
+- **How it was changed**: added `readSessionLogText` (decompressed text cached by file mtime+size, keeping at most 3 sessions), `indexSessionEvents` (split lines + scan `"type":"` / `"seq":` to build a lightweight index, also cached) and `parseIndexedEvent` (precisely parse a single line on demand). `turnInfo` now parses only `turn/start` and the first `user/message`; `affectedFiles`/`collectLogChanges`/`reverseApplyFromLog`/`restoreFilesBefore` all take and reuse the same index
+- **Results**: `turn-info` on the 6.31MB session 924ms → 280~340ms cold, **15~75ms** cached; a second `restore` 84ms → **16ms**; the delete path was already 4~6ms (unaffected)
+- Boundaries: the first cold run still pays the zstd decompression (decompressing a single 6.31MB frame at ~88ms is already the zstd floor); afterwards operations on the same session hit the cache. Destructive verification used a copy `DSH_HOME` (`test-perf-del.mjs`/`test-restore2.mjs`) and never touched real sessions
 
-v53（当前）：**长会话仍慢 → 定位到客户端等待链**（用户重启后反馈"还是慢"）。v52 只优化了宿主端，实测宿主已很快（点 ↺ → 冷 225ms、文件回滚 74ms、热 turn-info 14ms），所以剩下的卡顿来自客户端**阻塞式轮询**：
+v53 (current): **long sessions still slow → located in the client's wait chain** (the user reported "still slow" after a restart). v52 only optimized the host side, and measurements show the host is already fast (click ↺ → 225ms cold, file rollback 74ms, warm turn-info 14ms), so the remaining lag came from the client's **blocking polling**:
 
-- **主因**：`clearInheritedQueue` 最多 12×250ms=3s、`injectAttachmentsIntoComposer` 最多 40×250ms=10s，两者都 `await` 在 `openSession` 之后、**删原会话之前**——直接堵在用户看到"操作完成"的关键路径上
-- **改法**：新增 `runDetached(label, task)`，把这两件事改成 fire-and-forget（失败只 `console.warn`，不阻断删除）。撤销/删除消息/编辑重发三条链路都改：关键路径只余 `restore → fork → openSession → delete`
-- **轮询粒度**：`promptChild`/`clearInheritedQueue` 从 250ms 改 50ms（上限放宽到 400/200 次，总时长不变），避免"实际只等 10ms 却被凑成 250ms"
-- **埋点**：`mark()`/`reportPerf()` 逐步计时，`console.info` 输出「撤销此轮 总耗时 Nms → 文件回滚=… | fork=… | openSession=… | 删原会话=…」；`openUndo` 额外打印"点 ↺ → 确认框"耗时。**埋点只写 console，不落盘、不上报**，定位完可整体删除
-- 实测（副本 `DSH_HOME`）：turn-info 冷 225ms / 热 14ms；restore noop 12ms、真实回滚 74ms；删除 4~6ms
-- 若重启后仍感觉卡：请用户操作一次，然后看 DevTools Console 里 `[dsh-session-manager]` 的耗时明细，即可确定是哪一段
+- **Main cause**: `clearInheritedQueue` up to 12×250ms=3s and `injectAttachmentsIntoComposer` up to 40×250ms=10s, both `await`ed after `openSession` and **before deleting the original session** — sitting right on the critical path to the user seeing "operation done"
+- **How it was changed**: added `runDetached(label, task)` and turned both into fire-and-forget (on failure only `console.warn`, not blocking the deletion). All three chains — undo / delete message / edit & resend — were changed: the critical path is now only `restore → fork → openSession → delete`
+- **Polling granularity**: `promptChild`/`clearInheritedQueue` went from 250ms to 50ms (caps relaxed to 400/200 iterations, total duration unchanged), avoiding "actually only 10ms of waiting rounded up to 250ms"
+- **Instrumentation**: `mark()`/`reportPerf()` time each step and `console.info` prints 「撤销此轮 总耗时 Nms → 文件回滚=… | fork=… | openSession=… | 删原会话=…」 (Undo this turn total Nms → file rollback=… | fork=… | openSession=… | delete original session=…); `openUndo` additionally logs the "click ↺ → confirm box" time. **The instrumentation only writes to console, nothing to disk, nothing reported**; it can be deleted wholesale once the location is known
+- Measured (copy `DSH_HOME`): turn-info 225ms cold / 14ms warm; restore noop 12ms, real rollback 74ms; delete 4~6ms
+- If it still feels slow after a restart: have the user perform one operation, then look at the `[dsh-session-manager]` timing details in the DevTools Console to determine which segment it is
 
-v54（当前）：**"总是慢三五秒"的真正原因**（用户反馈 v53 后依旧）。v53 只处理了等待链，但没抓住两处持续性的主线程开销 + 一个不可压缩的宿主成本：
+v54 (current): **the real cause of "always slow by three to five seconds"** (the user reported it was still the same after v53). v53 only handled the wait chain and missed two ongoing main-thread costs plus one incompressible host cost:
 
-1. **CSS `:has()` 全页样式重算（最大元凶）**：`div:has(> [data-row-key='workspace:'])` 的选择器主干是**裸 `div`**——浏览器要为页面上每个 div 求 `:has()`，且 DOM 一变整棵样式树失效重算。长对话上万个节点 + 流式输出高频变动，直接被样式计算吃掉几秒。`body:has(.dsh-sd-tip)` 抑制规则同理（气泡存在期间持续生效）
-   - 改法：**彻底移除两处 `:has()`**。「未分组」改为 JS 打内联 `display:none`（`hideUngroupedGroups()`，只匹配一次 `[data-row-key="workspace:"]`）；hover 卡片抑制改为气泡出现时给卡片元素打内联样式、消失时还原（`suppressHoverCard`/`restoreHoverCard`）。内联样式不参与选择器匹配
-2. **MutationObserver 全量扫描**：原来每次 DOM 变动都 `querySelectorAll('div[data-clock="start"]')` 扫**整篇文档**。改为只扫 MutationRecord 的 `addedNodes` 子树、合并到 rAF、跳过自己的注入节点（防自激）
-3. **`fork` 是不可压缩的宿主成本**：官方 `sessions.fork()` 要在宿主里重建"截断点之前"的全部事件再落盘。实测 188 轮 / 50MB 的会话：撤到第 5 轮复制 2.6MB、第 20 轮 6.9MB、第 40 轮 11.7MB，越往前越慢。**插件无法缩短**，所以改为给出反馈——新增 `SessionProgress`（`shell.overlay` order 900），fork 期间显示「正在回滚对话… / 正在截断对话… / 正在打开新会话…」，不再让用户面对"点了没反应"
-4. 顺手：`injectAttachmentsIntoComposer` 的 250ms 轮询也降到 50ms
+1. **CSS `:has()` full-page style recalculation (the biggest culprit)**: the main part of the `div:has(> [data-row-key='workspace:'])` selector is a **bare `div`** — the browser has to evaluate `:has()` for every div on the page, and any DOM change invalidates and recomputes the entire style tree. A long conversation has tens of thousands of nodes, streaming output changes at high frequency, and style computation alone ate several seconds. The `body:has(.dsh-sd-tip)` suppression rule is the same story (it stays active the whole time the bubble exists)
+   - Fix: **both `:has()` uses were removed entirely**. "Ungrouped" now gets an inline `display:none` from JS (`hideUngroupedGroups()`, matching `[data-row-key="workspace:"]` only once); hover-card suppression now applies an inline style to the card element when the bubble appears and restores it when it disappears (`suppressHoverCard`/`restoreHoverCard`). Inline styles do not participate in selector matching
+2. **MutationObserver full-document scans**: previously every DOM change ran `querySelectorAll('div[data-clock="start"]')` over the **whole document**. Now it only scans the `addedNodes` subtrees of MutationRecords, batches into rAF, and skips its own injected nodes (to avoid self-triggering)
+3. **`fork` is an incompressible host cost**: the official `sessions.fork()` has to rebuild all events "before the truncation point" inside the host and write them to disk again. Measured on a 188-turn / 50MB session: undoing to turn 5 copied 2.6MB, turn 20 6.9MB, turn 40 11.7MB — the further back, the slower. **The plugin cannot shorten it**, so it gives feedback instead — a new `SessionProgress` (`shell.overlay` order 900) shows 「正在回滚对话… / 正在截断对话… / 正在打开新会话…」 (rolling back the conversation… / truncating the conversation… / opening the new session…) during the fork, so the user is no longer faced with "clicked and nothing happened"
+4. While at it: `injectAttachmentsIntoComposer`'s 250ms polling also dropped to 50ms
 
-**结论**：1、2 是能真正提速的部分（去掉后不再有持续性卡顿）；3 是天花板——在 188 轮的长对话里往前回滚，永远会有 1~3 秒的宿主重建成本，现在至少有了明确的进度提示。
+**Conclusion**: 1 and 2 are what actually speeds things up (with them gone there is no more ongoing lag); 3 is the ceiling — rolling back inside a 188-turn conversation will always carry 1~3 seconds of host rebuild cost, and now there is at least clear progress feedback.
 
-v55（当前）：**文件备份几乎为空 → 定位到「fork 不结转快照账本」**（用户反馈：文件回滚要的备份怎么在工作区/历史文件夹里看不到）。排查结论：**这是功能缺陷，不是位置问题**。
+v55 (current): **file backups almost empty → located 「fork does not carry the snapshot ledger over」** (user feedback: why can't the backups that file rollback needs be seen in the workspace/history folder?). Investigation conclusion: **this is a functional defect, not a matter of location**.
 
-- **取证**：用户当前会话 `session-864ec35b`（AppProjects）头信息 `parentSession=session-68a968b2…`、`isSeeded:true`；它的事件时间戳从 **2026-10-07** 一直延续到今天，证明 seq 0~25235 全是 fork 继承来的历史。该会话有 **1391 次**写文件工具调用（`edit` 1226 / `write` 161），但 `history-file/manifest.jsonl` **只有 12 条**，且全部 seq ≥ 25236（= fork 之后的半小时）
-- **根因**：fork 的 seed 事件经 `Session.fromRestore` 回放，**不触发 `session/event` 监听器**；而插件自己的回滚/编辑重发/删除消息都是「fork 子会话 → 删父会话」，**父会话的 history-file 随目录一起删除**。于是每操作一次就把此前攒的全部备份丢光。代码注释里写的 `/api/session-history-carry` 此前**从未实现**（只有注释，无端点、无调用）
-- **改法**：① 实现 `POST /api/session-history-carry`（`{fromSessionId, toSessionId, maxSeq}`），把源账本 `seq <= maxSeq` 的条目 + 引用的 blob 合并进子会话 `history-file/`（blob 按内容哈希命名，天然去重；幂等，重复调用不重复记账）；② 客户端 fork 成功后、**删父会话之前**显式调用；③ 另挂宿主 `session/created` 钩子（跳过 `origin=subagent`），让官方「分支」按钮等任何带 `parentSession` 的种子会话也自动继承
-- **实测价值**（`test-carry-value.mjs`，两份日志完全相同、只差账本）：无账本 → `来源=log 恢复=35 告警=119`（119 个文件因「`write` 覆盖，缺快照」无法还原）；**有账本 → `来源=manifest 恢复=12 告警=0`**
-- **其他验证**：`test-carry.mjs`（maxSeq 过滤、幂等、全量结转、非法 id 400、非本地来源 403）、`test-hook.mjs`（fork 子会话继承 13 条并正确按 `inheritedEventCount-1` 截断、子代理/无父/父不存在三种情况均安全跳过）
-- **遗留**：用户那条会话在 v55 之前已经丢失的备份**无法找回**（父目录已删）；v55 起不再发生。另外备份始终在会话目录、不写工作区，`blobs/` 是哈希名——这是设计，已在 README/INSTALL 写清
+- **Evidence**: the user's current session `session-864ec35b` (AppProjects) has header `parentSession=session-68a968b2…` and `isSeeded:true`; its event timestamps run from **2026-10-07** all the way to today, proving that seq 0~25235 is entirely history inherited through the fork. That session has **1391** file-writing tool calls (`edit` 1226 / `write` 161), yet `history-file/manifest.jsonl` has **only 12 entries**, all with seq ≥ 25236 (= the half hour after the fork)
+- **Root cause**: fork's seed events are replayed through `Session.fromRestore` and **do not trigger `session/event` listeners**; and the plugin's own rollback / edit & resend / delete message all do 「fork a child session → delete the parent session」, so **the parent's history-file is deleted together with the directory**. Every single operation therefore threw away all the backups accumulated so far. The `/api/session-history-carry` mentioned in a code comment had **never been implemented** (only the comment: no endpoint, no call)
+- **How it was changed**: ① implemented `POST /api/session-history-carry` (`{fromSessionId, toSessionId, maxSeq}`), which merges the source ledger's entries with `seq <= maxSeq` plus the blobs they reference into the child session's `history-file/` (blobs are named by content hash, so dedup is inherent; it is idempotent, so repeated calls do not double-count); ② the client calls it explicitly after a successful fork and **before deleting the parent session**; ③ a host `session/created` hook was also added (skipping `origin=subagent`) so that any seeded session with a `parentSession` — including the official 「branch」 button — inherits automatically
+- **Value measured** (`test-carry-value.mjs`, two identical logs differing only in the ledger): without the ledger → `来源=log 恢复=35 告警=119` (source=log, restored=35, warnings=119) (119 files could not be restored because 「`write` overwrote them, no snapshot」); **with the ledger → `来源=manifest 恢复=12 告警=0`** (source=manifest, restored=12, warnings=0)
+- **Other verification**: `test-carry.mjs` (maxSeq filtering, idempotency, full carry-over, illegal id 400, non-local origin 403) and `test-hook.mjs` (a forked child inherits 13 entries and truncates correctly at `inheritedEventCount-1`; the subagent / no-parent / parent-missing cases are all skipped safely)
+- **Leftover**: the backups that user's session lost before v55 **cannot be recovered** (the parent directory is already deleted); from v55 on this no longer happens. Also, backups always live in the session directory and are never written to the workspace, and `blobs/` names are hashes — that is by design and is stated clearly in README/INSTALL
 
-v56（当前）：**撤销后回填输入框的图片，关掉 DSH 重启后丢失**（用户反馈：只有文字保留）。根因很直接：
+v56 (current): **images filled back into the composer after an undo are lost when DSH is closed and restarted** (user feedback: only the text survives). The root cause is straightforward:
 
-- 官方会话草稿 store 只持久化 `{draft, view, viewRequest}`（`dsh.conversation.<id>`，纯文本，见 `dsh-client-ui-conversation` 的 `createConversationStore`）。v51 注入附件走的是「给 `[data-composer-input]` 派发合成 paste」，只把附件放进输入框的**内存**状态 → 重启即失
-- **改法**：给待发附件单开一层持久层 `dsh-session-manager.pendingAttachments.<sessionId>`，存 `{text, descs}`（`descs` 只存 `attachmentId/kind/name/mediaType`，字节仍按需从 `/api/session-attachment` 读）。输入框挂载时（`MutationObserver` 的 rAF 批次 + 启动后 0/800/2500ms 各试一次）按 id 读回字节、用**同一条 paste 通道**重新注入
-- **状态判定**（`restorePendingAttachments`，实测 11/11 通过）：
-  - 输入框已有 `[data-composer-chip]` → 已注入过，跳过（避免和用户手动删附件打架）
-  - 本页注入过 → 5 秒宽限期内不判定；之后若 chip 与文本都空 → 视为已发出，删记录
-  - 未注入过 + `payload.text !== ''` 但输入框文本为空 → 草稿已被发出/清空，删记录
-  - 未注入过 + `payload.text === ''`（原消息只有图片）→ 照常注入（否则纯图片草稿会被误判成"已发出"）
-- 兼容旧格式（纯数组）的读取；`clearPendingAttachments` 同时清 Set/Map，避免内存泄漏
-- 测试：`C:\Users\MX\test-pending.mjs` 复刻同一套判定逻辑，覆盖 8 个场景 11 条断言
+- The official conversation draft store persists only `{draft, view, viewRequest}` (`dsh.conversation.<id>`, plain text; see `createConversationStore` in `dsh-client-ui-conversation`). v51's attachment injection worked by 「dispatching a synthetic paste at `[data-composer-input]`」, which only puts the attachments into the composer's **in-memory** state → gone on restart
+- **How it was changed**: pending attachments got their own persistence layer `dsh-session-manager.pendingAttachments.<sessionId>` storing `{text, descs}` (`descs` holds only `attachmentId/kind/name/mediaType`; the bytes are still read from `/api/session-attachment` on demand). When the composer mounts (`MutationObserver`'s rAF batch plus one attempt each at 0/800/2500ms after startup) it reads the bytes back by id and re-injects them through **the same paste channel**
+- **State decisions** (`restorePendingAttachments`, 11/11 passing in measurements):
+  - The composer already has `[data-composer-chip]` → already injected, skip (to avoid fighting the user deleting attachments by hand)
+  - Injected on this page → do not decide during the 5-second grace period; afterwards, if both chips and text are empty → treat it as already sent, delete the record
+  - Not injected + `payload.text !== ''` but the composer text is empty → the draft was sent/cleared, delete the record
+  - Not injected + `payload.text === ''` (the original message had only images) → inject as usual (otherwise an image-only draft would be misjudged as "already sent")
+- Reading the old format (a plain array) is supported; `clearPendingAttachments` clears both the Set and the Map to avoid a memory leak
+- Tests: `C:\Users\MX\test-pending.mjs` replicates the same decision logic, covering 8 scenarios with 11 assertions
 
-v57（当前）：**切换会话再切回来，回填的图片消失；再重启又出现**（用户反馈）。这是 v56 留下的坑：
+v57 (current): **switching sessions and coming back makes the filled-back images disappear; another restart brings them back** (user feedback). This is a pitfall left by v56:
 
-- **根因**：v56 用 `injectedThisPage` 做「本页只注入一次」的标记。但**切换会话会重建输入框**，chip 随旧 DOM 一起销毁；标记还在，`restorePendingAttachments` 就直接跳过 → 切回来永远不补。重启后标记清空，于是又能看到一次
-- **改法**：加两个识别信号，命中就重置注入标记再注入
-  - `lastComposerSession`：当前输入框所属会话变了 = 会话切换（**放在待办判断之前**更新，否则切到无待办的会话会把基准卡住）
-  - `injectedHost`：记录当初注入到哪个输入框元素，元素变了 = 输入框被 React 重建（同会话内的重建也能覆盖）
-- **保留的行为**：同一个输入框内用户手动删掉 chip → 元素没变、标记还在 → **不会反复补回**（v56 的初衷）
-- **保险丝**：`setInterval` 每 1200ms 检查一次（仅当 `pendingSessions` 非空；无待办立即返回），避免「输入框复用、没有 childList 变动」时 MutationObserver 漏触发
-- 测试：`test-pending.mjs` 扩到 10 个场景 11 条断言，新增「切到 B → 切回 A 必须重新注入」「同会话元素重建」「切换后文本已清空则作废」等
+- **Root cause**: v56 used `injectedThisPage` as an "inject only once per page" marker. But **switching sessions rebuilds the composer**, so the chips are destroyed along with the old DOM while the marker remains, and `restorePendingAttachments` simply skips → coming back never refills. After a restart the marker is cleared, so it shows up once more
+- **How it was changed**: two identity signals were added; if either matches, reset the injection marker and inject again
+  - `lastComposerSession`: the session owning the current composer changed = a session switch (updated **before the pending check**, otherwise switching to a session with no pending work would freeze the baseline)
+  - `injectedHost`: records which composer element the injection went into; if the element changed = React rebuilt the composer (this also covers rebuilds within the same session)
+- **Behavior kept**: the user manually deletes a chip within the same composer → the element is unchanged and the marker remains → **it will not keep putting them back** (v56's original intent)
+- **Fuse**: a `setInterval` check every 1200ms (only when `pendingSessions` is non-empty; it returns immediately when there is no pending work), so that 「the composer is reused and there is no childList change」 cannot leave it unchecked by a missed MutationObserver
+- Tests: `test-pending.mjs` grew to 10 scenarios and 11 assertions, adding 「switch to B → switch back to A must re-inject」, 「same-session element rebuild」, 「text already cleared after switching → void the record」 and more
 
-v58（当前）：**回滚回填后图片翻倍**（用户反馈：原来 1~2 张，回填后 2~4 张）。v57 引入的并发缺陷：
+v58 (current): **images doubled after a rollback refill** (user feedback: 1~2 before, 2~4 after the refill). A concurrency defect introduced by v57:
 
-- **根因**：注入有两个来源——① 撤销流程 `doUndoTurn` 里自己调 `injectAttachmentsIntoComposer(descs)`；② 观察器/1.2s 轮询的 `restorePendingAttachments()`。注入是异步的（要按 `attachmentId` 读回字节），两条路径都能通过"还没注入过"的检查，于是**各粘一遍**，附件数翻倍
-- **改法**：收敛成**单一出口** `injectPendingFor(sessionId, host)`
-  - `injectInFlight`（Set）在途锁：同一会话同时只允许一个注入在跑，第二个直接返回
-  - **派发前二次确认**：读字节前后各查一次 `[data-composer-chip]`（异步窗口内可能已被别的路径注入）
-  - `doUndoTurn` 不再自己派发 paste，只 `savePendingAttachments()` + `ensurePendingInjected(childId)`（等输入框挂载后走同一出口）
-  - 旧函数 `injectAttachmentsIntoComposer` 删除，避免再出现第二条注入路径
-- **测试**：`test-pending.mjs` 加到 14 条断言，其中 `⑪ 三路并发只注入一次`（`Promise.all` 同时调三次 → `dispatchCount === 1`）、`⑫ 注入后重复调用 → 0`
-- 已知边界：**纯图片**草稿（原消息没有文字）在"已发出后又切回该会话"时会被再回填一次——因为没有文字可用来判断草稿是否已被发出；有文字的草稿不会（`payload.text !== '' && text === ''` 直接作废记录）
+- **Root cause**: there were two injection sources — ① the undo flow's own call to `injectAttachmentsIntoComposer(descs)` inside `doUndoTurn`; ② `restorePendingAttachments()` from the observer / 1.2s polling. Injection is asynchronous (it has to read bytes back by `attachmentId`), so both paths could pass the "not injected yet" check and therefore **each pasted once**, doubling the attachment count
+- **How it was changed**: consolidated into a **single exit** `injectPendingFor(sessionId, host)`
+  - `injectInFlight` (Set) in-flight lock: only one injection per session may run at a time; the second returns immediately
+  - **Double check before dispatching**: check `[data-composer-chip]` both before and after reading the bytes (another path may have injected during the async window)
+  - `doUndoTurn` no longer dispatches the paste itself; it only calls `savePendingAttachments()` + `ensurePendingInjected(childId)` (which goes through the same exit once the composer mounts)
+  - The old function `injectAttachmentsIntoComposer` was deleted so that a second injection path cannot appear again
+- **Tests**: `test-pending.mjs` grew to 14 assertions, including `⑪ 三路并发只注入一次` (three concurrent calls via `Promise.all` → `dispatchCount === 1`) and `⑫ 注入后重复调用 → 0` (a repeated call after injection → 0)
+- Known boundary: an **image-only** draft (the original message had no text) is refilled once more when 「switching back to that session after it was already sent」 — because there is no text to judge whether the draft was sent; drafts with text are unaffected (`payload.text !== '' && text === ''` voids the record outright)
 
-v59（当前）：**解决上一条遗留的纯图片边界**（用户要求）。思路是不再靠文本推断，而是找一条权威的"是否已发出"信号：
+v59 (current): **solved the image-only boundary left over from the previous entry** (at the user's request). The idea was to stop inferring from text and instead find an authoritative "was it sent" signal:
 
-- **信号来源（读官方源码确认）**：`updatedAt = Math.max(header.createdAt, metadata.lastPromptAt)`（`dsh-api-session-controller/lib/index.js` 的 `updatedAt()`）；而 `lastPromptAt` 只在 `applySessionListMetadata()` 里被推进——条件是 `event.type === 'user/message' && event.data.source.kind === 'user'`。也就是说 **`updatedAt` 只在用户提交消息时前进**，队列增删、agent 活动都不会碰它
-- **做法（哨兵）**：注入成功时把当时的 `updatedAt` 写进记录 `sentinel`；之后任何一次恢复检查，只要 `当前 updatedAt > sentinel + 250ms` 就判定"这条草稿已发出"，**删除记录而不是回填**。纯图片草稿没有文字，这是唯一可靠判据
-- **实现**：`sessionUpdatedAt(sessionId)` 读 `sessions.list` 快照的 `byId[id].updatedAt`；`stampPendingSentinel()` 在 `injectPendingFor()` 派发成功后写回；`restorePendingAttachments()` 把哨兵判定放在 chip/文本判定**之前**（发出后立即生效）
-- **向后兼容**：旧记录没有 `sentinel`（或注入前就重启了）→ 退回原来的文字判定，不会误清
-- **测试**：`test-pending.mjs` 加到 21 条断言，新增「纯图片注入后哨兵已写入」「发出后切回 → clear」「未发出切回 → inject」「有文字未发出切回 → inject（哨兵不能误伤）」「无哨兵纯图片 → inject」
+- **Signal source (confirmed by reading the official source)**: `updatedAt = Math.max(header.createdAt, metadata.lastPromptAt)` (`updatedAt()` in `dsh-api-session-controller/lib/index.js`); and `lastPromptAt` advances only inside `applySessionListMetadata()` — when `event.type === 'user/message' && event.data.source.kind === 'user'`. In other words **`updatedAt` only moves forward when the user submits a message**; queue additions/removals and agent activity never touch it
+- **Approach (sentinel)**: on a successful injection, write the then-current `updatedAt` into the record as `sentinel`; from then on, any restore check that sees `current updatedAt > sentinel + 250ms` decides "this draft has been sent" and **deletes the record instead of refilling**. An image-only draft has no text, and this is the only reliable criterion
+- **Implementation**: `sessionUpdatedAt(sessionId)` reads `byId[id].updatedAt` from the `sessions.list` snapshot; `stampPendingSentinel()` writes it back after `injectPendingFor()` dispatches successfully; `restorePendingAttachments()` puts the sentinel check **before** the chip/text checks (so it takes effect immediately after sending)
+- **Backward compatible**: old records without `sentinel` (or restarted before injection) fall back to the original text check and are not wrongly cleared
+- **Tests**: `test-pending.mjs` grew to 21 assertions, adding 「sentinel written after image-only injection」, 「switch back after sending → clear」, 「switch back before sending → inject」, 「text draft not sent, switch back → inject (the sentinel must not misfire)」 and 「image-only without sentinel → inject」
 
-v60（当前）：**限制对齐官方**（用户质疑"为什么是 8MB、为什么限制 10 个"）。查证结论：这两个数是 v21 自定的保守值，**不是官方限制**，而且比官方更严。
+v60 (current): **limits aligned with the official ones** (the user asked "why 8MB, why limit it to 10"). Finding: both numbers were conservative values chosen in v21, **not official limits**, and they were stricter than the official ones.
 
-- **官方实际限制**（`dsh-attachment-local` 的 `LocalAttachmentStore.Config` 默认值，本机 profile 未覆盖）：`maxImageBytes = 20MB`、`maxImagesPerMessage = 20`、`maxMessageImageBytes = 200MB`
-- **改法（附件）**：`client.js` 用 `SE_IMAGE_MAX_BYTES / SE_IMAGE_MAX_COUNT / SE_IMAGE_MAX_TOTAL_BYTES` 替换原来的 10 个 / 8MB；图片按官方三项校验，非图片文件只留 200MB 防护上限（官方对文件无硬限制）。`index.js` 的 `ATTACHMENT_READ_LIMIT` 8MB → 200MB
-- **改法（源文件快照）**：删除 `FILE_HISTORY_BLOB_LIMIT`，**不再按大小跳过**（原来 >8MB 直接不快照 → 大文件改了没法回滚）。为避免大文件整个读进内存，新增 `hashFileSync()` 分块（1MB）算 sha256；快照改为「先 `copyFileSync` 到临时文件 → 算摘要 → 改名」——保证 blob 内容与文件名（sha256）一致，避免"算完摘要、复制前文件又被改"的错位；异常路径清理临时文件
-- **文档**：README/INSTALL 的参数表与已知限制同步（含"超大文件快照会占用等量磁盘"的新边界）
-- 注意：HANDOFF 里 v19/v21/v51 段落中的 "8MB/10 个" 是**历史记录**，保留不改
+- **The official limits** (`LocalAttachmentStore.Config` defaults in `dsh-attachment-local`; this machine's profile does not override them): `maxImageBytes = 20MB`, `maxImagesPerMessage = 20`, `maxMessageImageBytes = 200MB`
+- **Changes (attachments)**: `client.js` replaces the old 10 / 8MB with `SE_IMAGE_MAX_BYTES / SE_IMAGE_MAX_COUNT / SE_IMAGE_MAX_TOTAL_BYTES`; images are validated against the official three limits, and non-image files keep only a 200MB safety cap (the official code has no hard limit for files). `index.js`'s `ATTACHMENT_READ_LIMIT` 8MB → 200MB
+- **Changes (source-file snapshots)**: `FILE_HISTORY_BLOB_LIMIT` was deleted and **files are no longer skipped by size** (previously anything >8MB was simply not snapshotted → a modified large file could not be rolled back). To avoid reading a whole large file into memory, a new `hashFileSync()` hashes in 1MB chunks; snapshots now do 「first `copyFileSync` to a temp file → compute the sha256 → rename」 — guaranteeing the blob content matches its file name (sha256) and avoiding the mismatch where "the file changes again after the digest is computed but before the copy"; the exception path removes the temp file
+- **Docs**: the parameter tables and known limitations in README/INSTALL were brought in sync (including the new boundary 「a snapshot of a very large file occupies an equal amount of disk」)
+- Note: the "8MB/10" in the v19/v21/v51 sections of this HANDOFF is **historical record** and was kept unchanged
 
-v61（当前）：**回滚可撤销（B 方案）**。起因：用户问"快照是不是 git 形式"，核对后发现回滚是**破坏性**的——`seq > keepSeq` 的账本条目与只被它们引用的 blob 当场删除，回滚错了没法找回（git 有 reflog，这里没有）。
+v61 (current): **rollback can be undone (plan B)**. Origin: the user asked "are the snapshots git-like?", and checking revealed that rollback is **destructive** — ledger entries with `seq > keepSeq` and the blobs referenced only by them are deleted on the spot, so a mistaken rollback cannot be recovered (git has reflog; this does not).
 
-- **B 方案**：只保留**最近一次**回滚的撤销数据，覆盖"手滑点错"这个最常见场景，成本几乎为零
-- **记录现场**：`restoreFilesBefore` 在改动文件**之前**，对每个将被还原的路径调用 `blobForFile()` 把**当前内容**存成 blob（文件不存在记 `null`），连同被消费的账本条目写进 `history-file/last-rollback.json`（`{version, at, keepSeq, before:[{path,blob}], consumed:[...]}`）。无快照走日志反推的路径（fork 子会话常见）也补了同样的记录
-- **保留 blob**：回滚时的 GC 现在把 `keepEntries ∪ before ∪ consumed` 引用的 blob 都留下，只清真正无引用的；顺带清理 `.tmp-` 残留
-- **撤销入口**：`POST /api/session-files-undo-rollback {sessionId}` 按 `before` 还原（`blob:null` → 删除文件），撤销后立即删除记录（只能撤一次）；客户端加在会话行「…」菜单「撤销上次回滚」（`sidebar.workspaces.session.menu.item` order 510），结果用自建对话框提示（新增 `hideCancel` 支持单按钮提示框）
-- **语义边界**：只还原文件，**对话不回退**——回滚已 fork 截断并删掉原会话，宿主没有"取消 fork"的 API；这一点在对话框文案和文档里都写明
-- **重构**：`recordToolCall` 里"复制到临时文件→算摘要→改名"的逻辑抽成 `blobForFile()`，快照与回滚记录共用
-- **测试**：`test-undo-rollback.mjs` 15 条断言——回滚到 v1、现场记录含 v3、blob 保留、撤销回 v3、重复撤销 404、新建文件"回滚删除/撤销恢复"、新回滚覆盖旧记录
+- **Plan B**: keep undo data for **the most recent** rollback only, covering the most common case (a slip of the hand), at essentially zero cost
+- **Recording the scene**: before touching files, `restoreFilesBefore` calls `blobForFile()` for each path that will be restored and stores the **current content** as a blob (`null` if the file does not exist), writing that plus the consumed ledger entries into `history-file/last-rollback.json` (`{version, at, keepSeq, before:[{path,blob}], consumed:[...]}`). The log-reconstruction path taken when there is no snapshot (common in forked child sessions) records the same thing
+- **Keeping blobs**: the GC during a rollback now keeps every blob referenced by `keepEntries ∪ before ∪ consumed` and clears only the truly unreferenced ones; `.tmp-` leftovers are cleaned up along the way
+- **Undo entry point**: `POST /api/session-files-undo-rollback {sessionId}` restores according to `before` (`blob:null` → delete the file) and deletes the record right after undoing (so it can be undone only once); on the client it was added to the session row's "…" menu as 「撤销上次回滚」 (undo the last rollback) (`sidebar.workspaces.session.menu.item`, order 510), and the result is shown in a self-drawn dialog (adding `hideCancel` for single-button notices)
+- **Semantic boundary**: only files are restored; **the conversation does not go back** — the rollback already forked, truncated and deleted the original session, and the host has no "cancel fork" API; this is stated both in the dialog copy and in the docs
+- **Refactor**: the 「copy to a temp file → compute digest → rename」 logic in `recordToolCall` was extracted into `blobForFile()`, shared by snapshots and rollback records
+- **Tests**: `test-undo-rollback.mjs` with 15 assertions — roll back to v1, the scene record contains v3, the blob is kept, undo returns to v3, a repeat undo 404, a newly created file is 「deleted by rollback / restored by undo」, a new rollback overwrites the old record
 
-v62（当前）：**撤销改成聊天区折叠条，原会话延后删除**（用户要求："撤销操作后直接把撤销对话内容折叠起来，直到发起新对话彻底删除文件和对话，不用新增撤销菜单，在折叠处放撤销按钮"）。
+v62 (current): **undo became an inline rollback notice row in the chat area, with the original session deleted later** (user request: 「after an undo, fold up the undone conversation content right there; do not permanently delete the files and conversation until a new conversation is started; no new undo menu — put an undo button on the folded part」).
 
-- **A 方案**：撤销此轮不再立刻删原会话。fork 出子会话并切过去后，**原会话保留**（侧栏里用 CSS 隐藏它的行），聊天区上方出现折叠条：`已撤销第 N 轮及之后的对话，文件已回滚（可撤销）` + 「撤销」按钮
-- **收尾（永久删除）**：在子会话里发出新消息时，原会话与其 `history-file` 一并删除。判据仍是 `updatedAt = max(createdAt, lastPromptAt)`——`lastPromptAt` 只在用户提交消息时推进，所以 `updatedAt > 登记时刻 at + 250ms` 即"已发出"
-- **撤销**：`POST /api/session-rollback-undo {childId}` 按**原会话**的 `last-rollback.json` 还原文件 → 客户端 `openSession(originalId)` → 删除子会话 → 刷新状态（折叠条消失、原会话行重新出现）
-- **状态存储**：`~/.dsh/storages/session-manager-rollback.json` = `{ [childId]: { originalId, keepSeq, turn, at } }`；新端点 `session-rollback-begin / -list / -clear / -undo`
-- **客户端**：`RollbackBar`（`shell.overlay` order 950）按输入框实际位置贴在上面（500ms 量一次 + resize，不用常驻 rAF）；`refreshRollbackState()` 轮询（有待办 1.5s、否则 6s），同时负责隐藏原会话行与收尾判断。**移除了 v61 的会话菜单项**（`UndoRollbackMenuItem`），`hideCancel` 仍保留给提示框用
-- **重构**：把 v61 端点里的还原逻辑抽成 `applyLastRollback(dir)`，`session-files-undo-rollback` 与 `session-rollback-undo` 共用
-- **边界**：撤销前手动删掉子会话 → 轮询发现 row 不存在会清记录，原会话恢复显示；`restoreFiles=false`（不勾选回滚文件）时没有 `last-rollback.json`，撤销只回对话并给告警
-- **测试**：`test-rollback-pending.mjs` 14 条断言——登记/列表/撤销（文件回到回滚前）/重复撤销 404/清理/非法 id
+- **Plan A**: undoing a turn no longer deletes the original session immediately. After forking a child session and switching to it, **the original session is kept** (its row is hidden in the sidebar with CSS), and an inline notice row appears above the chat area: `已撤销第 N 轮及之后的对话，文件已回滚（可撤销）` (turn N and everything after it have been undone; the files were rolled back (undoable)) + an 「撤销」 (Undo) button
+- **Wrap-up (permanent deletion)**: when a new message is sent in the child session, the original session and its `history-file` are deleted together. The criterion is still `updatedAt = max(createdAt, lastPromptAt)` — `lastPromptAt` only advances when the user submits a message, so `updatedAt > registration time at + 250ms` means "already sent"
+- **Undo**: `POST /api/session-rollback-undo {childId}` restores files according to the **original session**'s `last-rollback.json` → client `openSession(originalId)` → delete the child session → refresh state (the notice row disappears and the original session's row reappears)
+- **State storage**: `~/.dsh/storages/session-manager-rollback.json` = `{ [childId]: { originalId, keepSeq, turn, at } }`; new endpoints `session-rollback-begin / -list / -clear / -undo`
+- **Client**: `RollbackBar` (`shell.overlay` order 950) stuck above the composer at its actual position (measured every 500ms plus on resize, no persistent rAF); `refreshRollbackState()` polls (1.5s when there is pending work, otherwise 6s) and also handles hiding the original session row and the wrap-up decision. **v61's session menu item was removed** (`UndoRollbackMenuItem`); `hideCancel` is kept for the notice dialog
+- **Refactor**: the restore logic from the v61 endpoint was extracted into `applyLastRollback(dir)`, shared by `session-files-undo-rollback` and `session-rollback-undo`
+- **Boundaries**: if the child session is deleted by hand before undoing → the poll notices the row is gone, clears the record and the original session shows again; with `restoreFiles=false` (files not rolled back) there is no `last-rollback.json`, so undo only reverts the conversation and gives a warning
+- **Tests**: `test-rollback-pending.mjs` with 14 assertions — register / list / undo (files return to their pre-rollback state) / repeat undo 404 / clear / illegal id
 
-v63（当前）：**撤销提示的 UI 改成计划列表那种行**（用户截图反馈：浮在输入框上方的白色卡片既遮挡聊天内容、观感也不符，要求"改成计划列表那种形式"）。
+v63 (current): **the undo notice UI became a row styled like the plan list** (user feedback with a screenshot: the white card floating above the composer both covered the chat content and looked out of place; they asked for 「the plan-list style」).
 
-- **问题**：v62 用 `shell.overlay` + `position: fixed`，按 `[data-composer-input]` 的矩形往上偏移 42px——而 DSH 的输入框是浮在聊天区上的，往上挪必然盖住最后一行消息
-- **改法**：不再用浮层，改为**注入输入框卡片顶部的一行**（`[data-composer-card]` 的 firstElementChild），占据卡片内的正常流位置
-- **样式对齐官方计划/工具行**（参考 `dsh-client-ui-tool` 的 `ToolRow`：`o3BgMG_row` 的 16px 图标 + 标题 + `.sep` 圆点 + `.summary` 次要文本）：无底色、无阴影、无圆角，底部一条 `--dsw-alias-border-l2` 分隔线；标题用 `label-primary`，说明用 `label-tertiary`，右侧「撤销」用 `--dsw-alias-link` 文字按钮（hover 下划线）
-- **图标**：自绘勾选清单 SVG（`SE_CHECKLIST_SVG`），对齐官方 `IconChecklistOutlineRegular` 的观感
-- **重挂**：React 重渲染会抹掉注入节点，由 `scan()` 的 rAF 批次调用 `syncRollbackRow()` 补挂；结构只建一次，之后只更新标题文本
-- 移除了 v62 的 `RollbackBar` 组件、`shell.overlay` 注册与 `rollbackListeners`（不再需要 React 订阅）
-- 端点与状态存储不变（v62 的 `session-rollback-*`）
+- **Problem**: v62 used `shell.overlay` + `position: fixed`, offset 42px above the `[data-composer-input]` rectangle — but DSH's composer floats over the chat area, so moving up inevitably covers the last line of messages
+- **How it was changed**: no more floating layer; instead **a row is injected at the top of the composer card** (`[data-composer-card]`'s firstElementChild), taking a normal in-flow position inside the card
+- **Style aligned with the official plan/tool rows** (following `ToolRow` in `dsh-client-ui-tool`: `o3BgMG_row`'s 16px icon + title + `.sep` dot + `.summary` secondary text): no background, no shadow, no radius, with a single `--dsw-alias-border-l2` divider at the bottom; the title uses `label-primary`, the explanation `label-tertiary`, and the 「Undo」 text button on the right uses `--dsw-alias-link` (underline on hover)
+- **Icon**: a self-drawn checklist SVG (`SE_CHECKLIST_SVG`) matching the look of the official `IconChecklistOutlineRegular`
+- **Re-attaching**: React re-renders wipe out the injected node, so `scan()`'s rAF batch calls `syncRollbackRow()` to re-attach it; the structure is built once and afterwards only the title text is updated
+- Removed v62's `RollbackBar` component, the `shell.overlay` registration and `rollbackListeners` (React subscriptions are no longer needed)
+- Endpoints and state storage are unchanged (v62's `session-rollback-*`)
 
-v64：**这一行的左右留白太靠边**（用户截图反馈："两边的按钮、内容太靠边"）。原来只给了 `padding: 0 2px 6px`。
+v64: **this row's left/right padding hugged the edges** (user feedback with a screenshot: 「the buttons and content on both sides are too close to the edge」). It previously had only `padding: 0 2px 6px`.
 
-- 从官方 `dsh-client-ui-conversation` 的 CSS 里读出 compose 卡片真实几何（类名前缀 `uV2eYG_`）：
-  - `.uV2eYG_card`：`padding-top:8px; gap:12px;`，**无左右内边距**，子元素各自带留白
-  - `.uV2eYG_input`：`padding: 4px 8px 0 14px` → 正文左边界 **14px**
-  - `.uV2eYG_row`（底部 +／权限／发送）：`padding: 2px 8px 6px` → 左右 8px
-- 改法：`padding: 0 12px 9px 14px` —— 左边 14px 与正文对齐，右边 12px 加按钮自身 2px 内边距 = 文字距边 14px，左右视觉对称
-- 分隔线改为 `::after` 绝对定位（`left:14px; right:12px`），不再用 `border-bottom` 贴到卡片两侧边
-- 去掉 `margin-bottom: 6px`：卡片本身有 `gap: 12px`，再叠 margin 会过大；改为交给 gap
-- 补 `flex: none`，避免卡片变高时这一行被压缩
-- **坑**：这个 CSS 在 `client.js` 里是模板字符串，注释里写反引号（\`）会截断字符串导致 `SyntaxError`，注释中不要用反引号
+- The real geometry of the compose card was read out of the official `dsh-client-ui-conversation` CSS (class prefix `uV2eYG_`):
+  - `.uV2eYG_card`: `padding-top:8px; gap:12px;`, **no left/right padding** — the children each carry their own spacing
+  - `.uV2eYG_input`: `padding: 4px 8px 0 14px` → the text's left edge is at **14px**
+  - `.uV2eYG_row` (bottom + / permissions / send): `padding: 2px 8px 6px` → 8px on both sides
+- Fix: `padding: 0 12px 9px 14px` — the 14px on the left aligns with the text, and the 12px on the right plus the button's own 2px padding = text 14px from the edge, so left and right look symmetric
+- The divider became an absolutely positioned `::after` (`left:14px; right:12px`), no longer a `border-bottom` running to the card's edges
+- Dropped `margin-bottom: 6px`: the card itself has `gap: 12px`, and stacking margin on top would be too much; the gap now handles it
+- Added `flex: none` so this row is not squeezed when the card grows taller
+- **Pitfall**: this CSS is a template string in `client.js`, so writing a backtick (\`) in a comment truncates the string and causes a `SyntaxError` — do not use backticks in those comments
 
-v65（当前）：**回滚等待提示改用内置组件**（用户反馈："那个转圈动画效果不好，改成 dsh 内置的组件提示"）。
+v65 (current): **the rollback waiting indicator now uses a built-in component** (user feedback: 「that spinning animation doesn't look good — change it to a built-in DSH component notice」).
 
-- **调研结论**：客户端插件拿不到 `Toast`/`TextShimmer`（不能 import Harness 包），也没有 toast 服务（`cordis_inspect_list` 的 client Service 目录里只有 layout/locale/sessions/slots/theme/timer/uiWorkspace/workspaces）。**唯一可用的内置提示是输入框的 `InputActions.notify(level, text)`**——它渲染官方 notice 条（`InputBar` 里 `notice?.level === 'info'` 的节点，自带圆角底色、`margin-bottom:6px`、12px 字号）
-- **桥接**：注册 `conversation.input.overlay`（scope: session 的列表插槽，standardProps 含 `inputActions` / `sessionId`）一个返回 `null` 的组件 `SessionProgressBridge`，把当前会话的 `notify` 写到**模块级** `seNotice`。注意必须用模块级对象——第一版在闭包里又声明了一个同名 `const`，遮蔽后桥接写不进去，等于没生效
-- **改法**：`seSetProgress(text)` 在桥接可用时调 `notify('info', text)`，自绘浮层只在桥接不可用时兜底（并去掉了 spinner 动画与 `@keyframes`）
-- **清除**：info 级 notice **没有主动清除 API**（`notices` store 只在 `notify` / 状态机 `notice` 效果里被 set，全程没有 set(null)）。利用两点规避：① notice 是**按会话**的，回滚成功后切到子会话，原会话的提示条自然不可见；② 失败路径改发 `error` 级（error 级官方走 toast、不渲染常驻条，同时把残留 info 条替换掉）；③ 从折叠条撤销回到原会话时，用 `notifyWhenReady(originalId, '已撤销回滚…')` 等桥接切过去再改写文案，避免残留"正在…"
-- 兼容：桥接不可用（`inputActions` 没传或输入框未挂载）时自动回退到自绘卡片，功能不丢
+- **Research findings**: a client plugin cannot reach `Toast`/`TextShimmer` (it cannot import Harness packages), and there is no toast service either (the client Service catalog from `cordis_inspect_list` has only layout/locale/sessions/slots/theme/timer/uiWorkspace/workspaces). **The only usable built-in notice is the composer's `InputActions.notify(level, text)`** — it renders the official notice bar (the node in `InputBar` with `notice?.level === 'info'`, which brings its own rounded background, `margin-bottom:6px` and 12px font)
+- **Bridge**: register a component `SessionProgressBridge` that returns `null` into `conversation.input.overlay` (a list slot with scope: session, whose standardProps include `inputActions` / `sessionId`), writing the current session's `notify` into a **module-level** `seNotice`. Note that it must be a module-level object — the first version declared another same-named `const` inside the closure, and the shadowing meant the bridge wrote nowhere, i.e. it had no effect
+- **Change**: `seSetProgress(text)` calls `notify('info', text)` when the bridge is available, and the self-drawn overlay is only the fallback used when it is not (the spinner animation and `@keyframes` were removed)
+- **Clearing**: info-level notices have **no active-clear API** (the `notices` store is only set in `notify` / the state machine's `notice` effect, and nothing ever sets null). Three things were used to work around it: ① notices are **per session**, so after a successful rollback switching to the child session makes the original session's notice invisible anyway; ② the failure path now sends `error` level instead (the official error level goes through a toast and does not render a persistent bar, and it also replaces the leftover info bar); ③ when undoing from the notice row back to the original session, `notifyWhenReady(originalId, '已撤销回滚…')` (rollback undone…) waits for the bridge to switch over and then rewrites the copy, avoiding a leftover 「正在…」 (in progress…)
+- Compatibility: when the bridge is unavailable (`inputActions` not passed or the composer not mounted) it falls back to the self-drawn card automatically, so no functionality is lost
 
-**工作方式（用户指定）**：以后每次插件更新，用户都会**重启 DSH NEXT 验收**——改完必须提醒重启；v18/v19 用户明确授权由 agent 代为重启。
+**Working agreement (specified by the user)**: from now on, after every plugin update the user will **restart DSH NEXT for the acceptance check** — always remind them to restart after changes; for v18/v19 the user explicitly authorized the agent to restart on their behalf.
 
 ---
 
-## 二、环境
+## 2. Environment
 
-| 项 | 值 |
+| Item | Value |
 |---|---|
 | DSH_HOME | `C:\Users\MX\.dsh` |
 | DSH_PROFILE | `desktop` |
 | DSH_PROFILE_DIR | `C:\Users\MX\.dsh\profiles\desktop` |
-| 应用 | `C:\Users\MX\AppData\Local\Programs\DSH NEXT\DSH NEXT.exe` |
-| 全局 dsh（CLI，用于 `--dump-config`） | `C:\Users\MX\AppData\Roaming\npm\node_modules\@deepseek-ai\dsh`（0.1.5-rc.2） |
-| 应用内置 dsh | 0.2.0-rc.2（在 asar 内，磁盘读不到） |
+| App | `C:\Users\MX\AppData\Local\Programs\DSH NEXT\DSH NEXT.exe` |
+| Global dsh (CLI, used for `--dump-config`) | `C:\Users\MX\AppData\Roaming\npm\node_modules\@deepseek-ai\dsh` (0.1.5-rc.2) |
+| App-bundled dsh | 0.2.0-rc.2 (inside the asar, not readable from disk) |
 
-**重要**：应用与全局 dsh 版本不同。插件运行在**应用内置的 0.2.0-rc.2** 上；查 API 契约要用 `cordis_inspect_query`（查活实例），不要读全局包源码当作准。
+**Important**: the app and the global dsh have different versions. The plugin runs on **the app-bundled 0.2.0-rc.2**; to check API contracts use `cordis_inspect_query` (on the live instance), and do not treat the global package sources as authoritative.
 
 ---
 
-## 三、交付物
+## 3. Deliverables
 
-### 插件源码
-`C:\Users\MX\dsh-session-manager\`（工作区内，符合规范要求）
+### Plugin source
+`C:\Users\MX\dsh-session-manager\` (inside the workspace, which matches the specification requirements)
 
-| 文件 | 作用 |
+| File | Purpose |
 |---|---|
-| `package.json` | 声明 `dsh.bundle.patch` + `dsh.client`（platform: web, immediately: true） |
-| `cordis.patch.yml` | insert 一行 `dsh-session-manager` |
-| `index.js` | **宿主侧**：`POST /api/session-delete`，删文件 + 走服务清登记 |
-| `client.js` | **客户端**：删除按钮（插槽）+ 自建确认对话框（插槽） |
-| `icon.svg` | 插件图标（垃圾桶） |
-| `locale/{en,zh}.json` | 插件显示名/描述 |
+| `package.json` | Declares `dsh.bundle.patch` + `dsh.client` (platform: web, immediately: true) |
+| `cordis.patch.yml` | Inserts one line: `dsh-session-manager` |
+| `index.js` | **Host side**: `POST /api/session-delete`, deletes files + clears the registration through services |
+| `client.js` | **Client side**: delete button (slot) + self-built confirmation dialog (slot) |
+| `icon.svg` | Plugin icon (trash can) |
+| `locale/{en,zh}.json` | Plugin display name/description |
 
-### profile 集成
-`C:\Users\MX\.dsh\profiles\desktop\package.json`：
+### Profile integration
+`C:\Users\MX\.dsh\profiles\desktop\package.json`:
 ```json
 "dependencies": {
   "dsh-model-manager": "link:C:/Users/MX/.dsh/plugin/dsh-model-manager",
@@ -389,124 +391,124 @@ v65（当前）：**回滚等待提示改用内置组件**（用户反馈："那
   "dsh-model-manager", "dsh-session-manager"
 ]}}
 ```
-`node_modules/dsh-session-manager` 是指向源码目录的 **junction**，所以改源码后重启即生效，无需重装。
+`node_modules/dsh-session-manager` is a **junction** pointing at the source directory, so edits take effect after a restart without reinstalling.
 
-### 历史版本备份
-`C:\Users\MX\.dsh\plugin-backups\` 下有 v1–v13 全部快照（每个是完整可回滚的一套文件）。
+### Historical version backups
+`C:\Users\MX\.dsh\plugin-backups\` holds complete snapshots of v1–v13 (each one a full, rollback-ready set of files).
 
-### 旧插件（已弃用）
-`C:\Users\MX\.dsh\plugin\dsh-session-enhance`（v1 时代的 DOM 注入方案，已被 v13 取代，未删除）
+### Old plugin (deprecated)
+`C:\Users\MX\.dsh\plugin\dsh-session-enhance` (the v1-era DOM injection approach, superseded by v13, not deleted)
 
 ---
 
-## 四、架构（v13）
+## 4. Architecture (v13)
 
-### 客户端两个插槽贡献
+### Two client slot contributions
 
-**① `sidebar.workspaces.session.row.action`** — 删除按钮
-- 插槽 owner props 直接给 `sessionId` 和 `displayTitle`（**关键：id 是现成的，不需要靠标题猜**）
-- 与内置的归档（order 100）、置顶（order 200）并排，order 300
-- 样式规格抄内置 iconButton：16×16、`--dsw-alias-label-tertiary`、hover 转 `--dsw-alias-label-primary`、删除按钮 hover 转 error 色
+**① `sidebar.workspaces.session.row.action`** — delete button
+- The slot's owner props give `sessionId` and `displayTitle` directly (**key point: the id is already available, no guessing from the title**)
+- Sits alongside the built-in archive (order 100) and pin (order 200) at order 300
+- Style spec copied from the built-in iconButton: 16×16, `--dsw-alias-label-tertiary`, hover switches to `--dsw-alias-label-primary`, and the delete button's hover switches to the error color
 
-**② `shell.overlay`** — 自建确认对话框
-- `shell.overlay` 是"frame-wide floating layer, above every column"（插槽目录原文），适合放遮罩层
-- 遮罩 `fixed inset-0`，居中卡片，配色全用 `--dsw-alias-*` token
-- 实现的行为：Esc 关闭、点遮罩关闭、打开时聚焦对话框、关闭后焦点归还触发元素
+**② `shell.overlay`** — self-built confirmation dialog
+- `shell.overlay` is "frame-wide floating layer, above every column" (verbatim from the slot catalog), which makes it a good fit for a modal layer
+- Overlay `fixed inset-0`, centered card, colors entirely from `--dsw-alias-*` tokens
+- Behaviors implemented: Esc closes, clicking the overlay closes, the dialog is focused when opened, and focus returns to the triggering element after closing
 - `role="dialog"` + `aria-modal="true"`
-- 两个插槽条目各自渲染，用**模块级状态**（`seDialog` + 订阅者 Set）传递"要确认哪个会话"
+- The two slot entries render independently and share "which session to confirm" through **module-level state** (`seDialog` + a Set of subscribers)
 
-### 宿主侧删除流程（顺序关键）
+### Host-side delete flow (the order matters)
 
 ```
 POST /api/session-delete  { sessionId }
-  ① 删会话目录（含全部格式代次）
-  ② settleViaRegistry：
-      · registry.unarchiveSession(sessionId)  → 清归档集合
-      · entity.detachSession(sessionId)       → 清工作区成员
-  ③ ctx.emit("api-session/removed", sessionId)   ← v14 新增，关键
-  ④ dropFromWorkspaceRegistry（兜底直接改 workspace.json）
-  ⑤ dropProjection（删 storages/session_projcache/sessions/<id>.json）
+  ① delete the session directory (including all format generations)
+  ② settleViaRegistry:
+      · registry.unarchiveSession(sessionId)  → clear the archive set
+      · entity.detachSession(sessionId)       → clear workspace membership
+  ③ ctx.emit("api-session/removed", sessionId)   ← added in v14, critical
+  ④ dropFromWorkspaceRegistry (fallback: edit workspace.json directly)
+  ⑤ dropProjection (delete storages/session_projcache/sessions/<id>.json)
 ```
 
-**① 必须在 ② 之前**：`detachSession` 内部按 `sessionPath(id) === record.path` 过滤成员；文件还在时路径仍匹配，等于没改动、不会推送快照。先删文件，该 id 才失效并被剔除，那次变更才是真实的。
+**① must come before ②**: `detachSession` filters members internally by `sessionPath(id) === record.path`; while the file still exists the path still matches, so nothing has actually changed and no snapshot is pushed. Only after the file is deleted does that id become invalid and get removed, making that change a real one.
 
-**③ 为什么必须有**：客户端的会话列表（`sessions.list` store）只在连接建立时全量拉取一次（`handleConnected` → `refreshList`），此后**只**靠 `api-session/added|removed` 事件增删行。应用内部处置会话对象时走 `session/disposed → ctx.emit("api-session/removed")`；插件直接删文件不触发任何宿主事件，客户端基线里那行就永远留着，直到重启重拉。v14 由插件补发同一事件（api-remotes 在转发白名单里，参数为字符串 id 即可），客户端 `handleSessionRemoved` 同步摘行，侧栏所有视图（含归档过滤、搜索）立即更新。对未知 id 发此事件是安全的（客户端按"摘除不存在的行"处理）。
-
----
-
-## 五、踩过的坑（**下一个 agent 务必先读**）
-
-### 坑 1：原生弹窗会卡死输入框 ⚠️ 最重要
-
-**现象**：删除后输入框无法输入，界面正常但打字没反应，必须重启应用。
-
-**根因**：插件用了 `window.confirm()` / `window.alert()`。原生模态在 Electron 渲染进程里留下阻塞状态。
-
-**解决**：换成自建对话框（`shell.overlay`），彻底不用原生弹窗。
-
-**证据**：用户实测「输入框没有问题了，果然跟弹窗有关系」。
-
-**推论**：**在这个环境里不要在插件中使用任何 `window.confirm/alert/prompt`。**
-
-### 坑 2：直接改 workspace.json 不会刷新界面
-
-**现象**：删除后归档列表里那一行还在，重启才消失。
-
-**根因**：客户端侧栏是**响应式**的——宿主工作区状态变化会推送新快照。但直接写 `workspace.json` 属于文件层写入，宿主不经过自己的状态机，**不会推送**。
-
-**解决**：通过宿主 `workspaceRegistry` 服务做真实变更（`unarchiveSession` / `detachSession`），触发快照推送。
-
-### 坑 3：会话日志文件名有版本段
-
-**现象**：插件按 `session.jsonl.zstd` 找文件，大量会话找不到。
-
-**实际格式**：`session.jsonl.zstd`（v0）、`session.v3.jsonl.zstd`、`session.v4.jsonl.zstd`——同目录可并存多代。
-
-**解决**：用正则 `^session(?:\.v(\d+))?\.jsonl\.zstd$` 匹配，取版本号最大者。
-
-### 坑 4：按标题匹配会导致误删
-
-**现象**：删除时删错了对象。
-
-**根因**：标题会变（LLM 自动生成）、会重复（实测两个会话都叫「你好」）、占位行（「新会话」）根本没有对应文件。
-
-**解决**：改用插槽 props 里的 `sessionId` 精确定位。
-
-### 坑 5：DSH 没有删除会话的 API
-
-确认过：会话控制器只有 `list/search/create/selectModel/modelCatalog/rename/fork/prompt/cancel/page/follow`；工作区服务只有 `archiveSession/unarchiveSession`。**任何"删除"都必须直接删文件**。
-
-### 坑 6：插件 HTTP 路由需要浏览器上下文
-
-`/api/*` 路由从外部（PowerShell/curl）访问会 403「Browser access is disabled」——这不是 bug，是从页面内调用才有效。用无头浏览器测试时**必须带 token**，否则所有 `/api` 都 403（我为此误判过一次）。
-
-### 坑 7：归档本身不能替代删除
-
-归档只是把会话移出侧栏（加进 `archivedSessionIds`），**文件一个字节都不删**。这也是用户最初要做删除插件的原因。
-
-### 坑 8：写文件时容易打进乱码 token
-
-我在用 `write` 工具写这个插件时多次打进 `cosm`、`ijs`、`目标 وك`、`perpetual` 之类的杂串。**每次写完必须 `node --check` 验证**，并用脚本扫描可疑串。文件编码本身没问题（UTF-8，无 U+FFFD），是生成时的杂串。
-
-### 坑 9：客户端会话列表只在重连时全量拉取，平时只认 added/removed 事件 ⚠️ v14 根因
-
-**现象**：删除后侧栏（未分组/归档视图）仍留着那一行，重启 DSH 才消失。
-
-**根因**：客户端 `sessions.list` store（`dsh-api-session-controller` 客户端）只在 `handleConnected`（重连）时 `refreshList()` 全量拉取；运行期间行的增删**只**由 `api-session/added|removed` 转发事件驱动。应用自己的删除路径是 `session/disposed → emit("api-session/removed")`——但我们绕开状态机直接删文件，宿主没有任何事件发出，客户端基线永远不更新。`unarchiveSession`/`detachSession` 的推送只更新归档集合与工作区成员快照（`useWorkspaces`），**不触及会话列表 store**；被 detach 的会话因"不属于任何工作区"掉进未分组桶，于是幽灵出现在"未分组（归档视图）"里。
-
-**解决**：v14 删完文件后由插件 `ctx.emit("api-session/removed", sessionId)` 补发（api-remotes 白名单转发 → 客户端 `handleSessionRemoved` 同步摘行）。
-
-**附带发现**：
-- `dropProjection` 一直清的是不存在的 `session_projcache.json`；实际布局是**目录** `storages/session_projcache/sessions/<sessionId>.json`。v14 已改对。
-- 客户端 `sessions` 服务（服务名 `"sessions"`，`rootCtx.reflect.provide("sessions", ...)`）有公开的 `refresh()`（重拉基线），HANDOFF 旧结论"客户端没有刷新列表的公开入口"不准确——但 v14 不用它：对仍活着的宿主会话，重拉反而可能把幽灵行带回来；emit removed 事件才是与应用自身一致的通道。
-- 宿主 `SessionStore` 无公开移除 API（`detachEntered` 是模块私有），live 会话无法由插件强制处置。
-
+**③ Why it is required**: the client's session list (the `sessions.list` store) is fetched in full only once when the connection is established (`handleConnected` → `refreshList`), and after that rows are added and removed **only** through `api-session/added|removed` events. When the app disposes of a session object internally it goes through `session/disposed → ctx.emit("api-session/removed")`; a plugin that deletes files directly triggers no host event at all, so that row stays in the client baseline forever until a restart refetches it. In v14 the plugin emits the same event itself (api-remotes is in the forwarding whitelist, and a string id is all the argument needs to be), the client's `handleSessionRemoved` removes the row in sync, and every sidebar view (including the archive filter and search) updates immediately. Emitting this event for an unknown id is safe (the client handles it as "remove a row that does not exist").
 
 ---
 
-## 六、关键 API 契约（已核实）
+## 5. Pitfalls We Hit (**the next agent must read this first**)
 
-### 客户端服务（`cordis_inspect_query` platform=client）
+### Pitfall 1: native dialogs freeze the composer ⚠️ most important
+
+**Symptom**: after a deletion the composer accepts no input — the UI looks fine but typing does nothing, and the app must be restarted.
+
+**Root cause**: the plugin used `window.confirm()` / `window.alert()`. A native modal leaves a blocking state behind in the Electron renderer process.
+
+**Fix**: replaced with a self-built dialog (`shell.overlay`); native dialogs are not used at all.
+
+**Evidence**: the user tested it — 「输入框没有问题了，果然跟弹窗有关系」 (the composer is fine now, so it really was related to the dialog).
+
+**Corollary**: **in this environment, do not use any `window.confirm/alert/prompt` in a plugin.**
+
+### Pitfall 2: editing workspace.json directly does not refresh the UI
+
+**Symptom**: after a deletion the row is still in the archive list and only disappears on restart.
+
+**Root cause**: the client sidebar is **reactive** — host workspace state changes push a new snapshot. But writing `workspace.json` directly is a file-level write; the host's state machine is bypassed and **nothing is pushed**.
+
+**Fix**: make real changes through the host `workspaceRegistry` service (`unarchiveSession` / `detachSession`), which triggers the snapshot push.
+
+### Pitfall 3: session log file names carry a version segment
+
+**Symptom**: the plugin looked for `session.jsonl.zstd` and could not find many sessions.
+
+**Actual format**: `session.jsonl.zstd` (v0), `session.v3.jsonl.zstd`, `session.v4.jsonl.zstd` — multiple generations can coexist in the same directory.
+
+**Fix**: match with the regex `^session(?:\.v(\d+))?\.jsonl\.zstd$` and take the highest version.
+
+### Pitfall 4: matching by title deletes the wrong session
+
+**Symptom**: a deletion removed the wrong target.
+
+**Root cause**: titles change (LLM-generated), duplicate (two sessions were both called 「你好」 (hello)), and placeholder rows (「新会话」 (new session)) have no corresponding file at all.
+
+**Fix**: locate precisely via the `sessionId` in the slot props.
+
+### Pitfall 5: DSH has no delete-session API
+
+Confirmed: the session controller only has `list/search/create/selectModel/modelCatalog/rename/fork/prompt/cancel/page/follow`, and the workspace service only has `archiveSession/unarchiveSession`. **Any "delete" must delete files directly**.
+
+### Pitfall 6: plugin HTTP routes need a browser context
+
+`/api/*` routes return 403 "Browser access is disabled" when accessed from outside (PowerShell/curl) — that is not a bug; they only work when called from inside the page. When testing with a headless browser you **must include the token**, otherwise every `/api` call returns 403 (I misjudged something once because of this).
+
+### Pitfall 7: archiving is not a substitute for deleting
+
+Archiving only moves a session out of the sidebar (adds it to `archivedSessionIds`) and **does not delete a single byte of the files**. That is exactly why the user originally wanted a delete plugin.
+
+### Pitfall 8: garbage tokens creep into written files
+
+While writing this plugin with the `write` tool I repeatedly injected junk strings like `cosm`, `ijs`, `目标 وك`, `perpetual`. **Every write must be verified with `node --check`**, and suspicious strings should be scanned with a script. The file encoding itself is fine (UTF-8, no U+FFFD); the junk comes from generation time.
+
+### Pitfall 9: the client session list is fully fetched only on reconnect and otherwise trusts only added/removed events ⚠️ v14 root cause
+
+**Symptom**: after a deletion the row still remains in the sidebar (Ungrouped/archive views) and only disappears after restarting DSH.
+
+**Root cause**: the client's `sessions.list` store (`dsh-api-session-controller` client) fetches in full with `refreshList()` only on `handleConnected` (reconnect); while running, rows are added and removed **only** by forwarded `api-session/added|removed` events. The app's own delete path is `session/disposed → emit("api-session/removed")` — but we bypass the state machine and delete files directly, so the host emits no event and the client baseline never updates. The pushes from `unarchiveSession`/`detachSession` only update the archive set and the workspace membership snapshot (`useWorkspaces`) and **never touch the session list store**; a detached session, being "not in any workspace", falls into the Ungrouped bucket, so the ghost shows up in "Ungrouped (archive view)".
+
+**Fix**: as of v14, after deleting the files the plugin emits `ctx.emit("api-session/removed", sessionId)` (forwarded by the api-remotes whitelist → the client's `handleSessionRemoved` removes the row in sync).
+
+**Incidental findings**:
+- `dropProjection` had been clearing a nonexistent `session_projcache.json`; the actual layout is the **directory** `storages/session_projcache/sessions/<sessionId>.json`. Fixed in v14.
+- The client `sessions` service (service name `"sessions"`, `rootCtx.reflect.provide("sessions", ...)`) does have a public `refresh()` (refetch the baseline), so the old HANDOFF conclusion "the client has no public entry point for refreshing the list" was inaccurate — but v14 does not use it: for a host session that is still live, a refetch could actually bring the ghost row back; emitting the removed event is the channel consistent with the app's own behavior.
+- The host `SessionStore` has no public removal API (`detachEntered` is module-private), so a live session cannot be forcibly disposed of by a plugin.
+
+
+---
+
+## 6. Key API Contracts (verified)
+
+### Client services (`cordis_inspect_query` platform=client)
 
 ```
 workspaces.archiveSession(sessionId, { stopActivity? })
@@ -516,158 +518,158 @@ uiWorkspace.openSession(target) / openWorkspace(workspaceId) / startSession(work
 layout.selectPanel(panelId | null)
 ```
 
-### 宿主服务
+### Host services
 ```
 workspaceRegistry.list() : Workspace[]        // entity.sessionIds / detachSession()
 workspaceRegistry.unarchiveSession(sessionId: SessionId)
 ```
-契约原文（`unarchiveSession`）：
+The contract verbatim (`unarchiveSession`):
 > "Unarchiving runs no session-existence check because removing an id cannot
 >  introduce a new unknown one, so an entry whose session is gone still resolves."
 
-**这条很关键**：即使会话文件已删，`unarchiveSession` 也能安全清掉归档登记。
+**This one matters**: even if the session file is already deleted, `unarchiveSession` can still safely clear the archive registration.
 
-### 插槽（`sidebar.workspaces.session.row.action`）
+### Slot (`sidebar.workspaces.session.row.action`)
 ```
 registration: { id, order?, label? }
 ownerProps:   { sessionId: SessionId, displayTitle: string }
 standardProps: useResource / useWorkspaces / usePanelInfo / useSessions / ...
 ```
 
-### v19/v20 新增契约
+### New contracts added in v19/v20
 ```
-// 客户端插槽
-（v19 曾用 conversation.chat.turnTail，v20 改 DOM 注入，已移除——该位置无插槽可用）
-DOM 注入锚点：用户消息操作行 = div[data-clock="start"]（全界面唯一）；
-外层 [data-chat-flow-kind="user"][data-chat-turn] 提供轮号；按钮类
-.dsh-sd-mactions / .dsh-sd-maction（规格克隆内建 .action）
-shell.overlay                对话框 state 新增 editor: {initial, placeholder}，
-                             onConfirm 在编辑模式收到当前文本
+// client slots
+(v19 used conversation.chat.turnTail; v20 switched to DOM injection, which is removed — no slot is available at that position)
+DOM injection anchor: the user-message action row = div[data-clock="start"] (unique in the whole UI);
+the outer [data-chat-flow-kind="user"][data-chat-turn] provides the turn number; button classes
+.dsh-sd-mactions / .dsh-sd-maction (spec cloned from the built-in .action)
+shell.overlay                the dialog state gains editor: {initial, placeholder};
+                             onConfirm receives the current text in edit mode
 
-// 客户端服务
+// client services
 sessions.fork({sessionId, atSeq, increaseTitle?, onCreated?}) → Promise<childId>
-sessions.create({workspaceId}) → 新会话
+sessions.create({workspaceId}) → new session
 sessions.binding(id)?.session.prompt([{type:'text',text}], 'queue')
 uiWorkspace.openSession(childId)
-workspaces.list.getSnapshot().items  // items[].sessionIds 找所属工作区
+workspaces.list.getSnapshot().items  // find the owning workspace via items[].sessionIds
 
-// 宿主端点（本插件）
+// host endpoints (this plugin)
 POST /api/session-files-restore {sessionId, keepSeq}
 POST /api/session-turn-info     {sessionId, turn} → {userSeq, userText, beforeSeq}
 
-// 会话事件（宿主 ctx.on('session/event', (session, event) => …)）
-tool/call:  event.data = {turn, step, callId, name, arguments}   // arguments 是 JSON 字符串！
-            在工具执行前发布——此刻快照才是"改前"状态
-user/message: 事件**不带**轮次字段，轮次由 turn/start {turn} 界定；
-              data.content[].text 拼接为正文，data.source.kind==='user' 过滤
-会话日志:  多帧 zstd（魔数 28 B5 2F FD 切帧逐帧解压），zstdDecompressSync 只解第一帧
+// session events (host ctx.on('session/event', (session, event) => …))
+tool/call:  event.data = {turn, step, callId, name, arguments}   // arguments is a JSON string!
+            published before the tool executes — only at this moment is a snapshot the "before" state
+user/message: the event carries **no** turn field; the turn is delimited by turn/start {turn};
+              data.content[].text concatenated is the body text, filtered by data.source.kind==='user'
+session log: multi-frame zstd (magic 28 B5 2F FD splits the frames; decompress frame by frame); zstdDecompressSync only decodes the first frame
 ```
 
 ---
 
-## 七、验证状态与已知风险
+## 7. Verification Status and Known Risks
 
-**已验证**（用户实测确认，v13 及以前）：
+**Verified** (confirmed by the user's own testing, v13 and earlier):
 
-1. ✅ 删除已归档会话 → 侧栏与归档列表自动刷新，无需重启
-2. ✅ 删除未归档会话（v13 放开）→ 正常
-3. ✅ **删除当前正在浏览的会话** → 正常（这是长期无法在隔离环境复现的路径，用户已实测通过）
-4. ✅ **输入框不再被卡死**（自建对话框替代原生弹窗后彻底解决）
+1. ✅ Deleting an archived session → the sidebar and archive list refresh automatically, no restart needed
+2. ✅ Deleting an unarchived session (unlocked in v13) → works
+3. ✅ **Deleting the session currently being viewed** → works (this was the path that long could not be reproduced in an isolated environment; the user's own test passed)
+4. ✅ **The composer is no longer frozen** (fully solved once the self-built dialog replaced the native one)
 
-**v17 待验收**（locale + package.json 文案，重启 DSH NEXT 生效）：
+**v17 pending acceptance check** (locale + package.json copy; takes effect after restarting DSH NEXT):
 
-- ⏳ 插件列表里显示名为「会话管理」（英文界面 Session Manager），描述为现状文案
+- ⏳ The plugin list shows the name 「会话管理」 (Session Manager in the English UI) and the description reflects the current behavior
 
-**v16 已验证**（用户实测「没有问题」，v15 无遮罩观感同时确认）：
+**v16 verified** (the user tested it: 「没有问题」 (no problem), and the backdrop-less look from v15 was confirmed at the same time):
 
-- ✅ 删除后侧栏（含未分组桶与归档过滤视图）立即消失该行，无需重启
+- ✅ After a deletion the row disappears from the sidebar immediately (including the Ungrouped bucket and the archive-filtered view), with no restart
 
-**剩余注意点**：
+**Remaining cautions**:
 
-1. **对话框视觉未逐像素对照**：配色全用 `--dsw-alias-*` token，深浅色主题都自适应，但没和宿主 Modal 逐像素比对过。如需微调，参考宿主实现：`dsh-client-ui-workspace/lib/client.js` 中 `deleteTarget` 那个 Modal（约 2529 行）的 props 形态。
-2. **不要引入原生弹窗**：任何 `window.confirm/alert/prompt` 都会重现输入框卡死。
-3. **不要试图改 DSH 状态机**：客户端服务目录里没有可用来刷新列表的公开入口（`refreshSnapshot` 是控制器内部方法，服务代理上拿不到）。列表刷新只能靠"走宿主服务产生真实注册表变更"这条正规通道。
+1. **Dialog visuals were not compared pixel by pixel**: the colors all come from `--dsw-alias-*` tokens and adapt to light and dark themes, but it was never compared pixel by pixel with the host Modal. For fine-tuning, look at the host implementation: the props shape of the Modal for `deleteTarget` in `dsh-client-ui-workspace/lib/client.js` (around line 2529).
+2. **Do not introduce native dialogs**: any `window.confirm/alert/prompt` brings the frozen composer back.
+3. **Do not try to modify the DSH state machine**: the client service catalog has no public entry point usable for refreshing the list (`refreshSnapshot` is a controller-internal method and is not reachable through the service proxy). List refreshes can only go through the legitimate channel: "make real registry changes through host services".
 
 ---
 
-## 八、安装与验证方法
+## 8. Install and Verification Methods
 
-### 安装/更新
+### Install/update
 ```powershell
-# 源码目录是 junction 目标，改完重启应用即生效
-# 若需重新安装 bundle：
+# the source directory is the junction target, so a restart after edits is enough
+# if the bundle has to be reinstalled:
 plugin_manager(action: "install_bundle", target: "C:\Users\MX\dsh-session-manager")
 ```
 
-### 检查是否生效（无需审批）
+### Check whether it took effect (no approval needed)
 ```
 cordis_inspect_query(platform=client, provider=Slots,
   method=listSubTree, input={root: "sidebar.workspaces.session.row.action"})
-→ occupants 里应出现 id: "session-delete", order: 300
+→ occupants should contain id: "session-delete", order: 300
 ```
 
-### 语法校验
+### Syntax check
 ```powershell
 node --check C:\Users\MX\dsh-session-manager\client.js
 node --check C:\Users\MX\dsh-session-manager\index.js
 ```
 
-### 隔离测试环境搭法（供复现）
+### How to set up an isolated test environment (for reproduction)
 ```powershell
 $test='C:\Users\MX\.dsh-test'
-# 1. 建 profile：缓存包引用 @deepseek-ai/dsh-base + dsh-web-app + dsh-session-manager
-# 2. node_modules 里建 junction 指向 C:\Users\MX\dsh-session-manager
-# 3. 复制真实 sessions / storages / .credentials.yaml
-# 4. 启动：
+# 1. create a profile: cached packages referencing @deepseek-ai/dsh-base + dsh-web-app + dsh-session-manager
+# 2. create a junction in node_modules pointing at C:\Users\MX\dsh-session-manager
+# 3. copy the real sessions / storages / .credentials.yaml
+# 4. start:
 $env:DSH_HOME=$test
 $env:NODE_PATH='C:\Users\MX\AppData\Roaming\npm\node_modules\@deepseek-ai\dsh\node_modules'
 node 'C:\Users\MX\AppData\Roaming\npm\node_modules\@deepseek-ai\dsh\lib\bin.js' --profile test --port 0 --no-open
 ```
-**注意**：无头浏览器必须用返回的 `?token=` URL，否则所有 `/api` 403。
+**Note**: the headless browser must use the returned `?token=` URL, otherwise every `/api` call returns 403.
 
-### 造测试会话（zstd 多帧格式）
-头必须**单独压缩成一帧**，否则报 `first frame is not exactly one header line`：
+### Fabricating test sessions (multi-frame zstd format)
+The header must be **compressed into a frame of its own**, otherwise you get `first frame is not exactly one header line`:
 ```js
 Buffer.concat([
-  zstdCompressSync(JSON.stringify(header) + '\n'),   // 头单独一帧
-  zstdCompressSync(events.join('\n') + '\n'),        // 事件另起帧
+  zstdCompressSync(JSON.stringify(header) + '\n'),   // header in its own frame
+  zstdCompressSync(events.join('\n') + '\n'),        // events in a separate frame
 ])
 ```
-头字段：`{type:'session', version:4, id, createdAt, cwd, isSeeded:false, delegationDepth:0, agentPreset:'standard'}`
+Header fields: `{type:'session', version:4, id, createdAt, cwd, isSeeded:false, delegationDepth:0, agentPreset:'standard'}`
 
 ---
 
-## 九、规范约束（来自 cordis-plugin-development 技能）
+## 9. Specification Constraints (from the cordis-plugin-development skill)
 
-- ✅ 用官方插槽贡献 UI（`ctx.slots.inject` + `register`）
-- ✅ 资源用 `ctx.effect` 注册并清理
-- ✅ 只用 `--dsw-alias-*` 主题 token（字面色仅用于插画）
-- ✅ 可选服务用 `inject` / `ctx.inject` 声明
-- ❌ 不向 `document.body` 追加节点
-- ❌ 不导入 Harness 客户端包（如 `@deepseek-ai/dsh-client-ui-primitives`）——要抄就抄 markup/CSS/行为
-- ❌ 不读取其他插件的 DOM / 样式
-- 安装优先用 `plugin_manager`，不手写 profile（除非用户明确要求）
+- ✅ Contribute UI through official slots (`ctx.slots.inject` + `register`)
+- ✅ Register resources with `ctx.effect` and clean them up
+- ✅ Use only `--dsw-alias-*` theme tokens (literal colors only for illustrations)
+- ✅ Declare optional services with `inject` / `ctx.inject`
+- ❌ Do not append nodes to `document.body`
+- ❌ Do not import Harness client packages (e.g. `@deepseek-ai/dsh-client-ui-primitives`) — if you need something, copy the markup/CSS/behavior
+- ❌ Do not read other plugins' DOM / styles
+- Prefer `plugin_manager` for installation; do not hand-write the profile (unless the user explicitly asks)
 
 ---
 
-## 十、下一步建议
+## 10. Next-Step Suggestions
 
-**当前唯一待办**：无（v46 已生效；提示词注入功能按用户要求撤销）。
+**The only current TODO**: none (v46 is in effect; the prompt-injection feature was reverted at the user's request).
 
-若后续要扩展，可行的方向：
+If it is to be extended later, feasible directions:
 
-1. **文件版本历史浏览器**：列出某文件的所有快照版本（时间、来源轮次、内容预览），支持手动挑版恢复——数据都在 history-file/ 里，缺的只是界面。
-2. **文案本地化**：插件界面文案目前硬编码中文。宿主用 `ctx.locale` 服务（`bind(ns)`），插件可注册自己的词条以跟随界面语言。
-3. **终端命令的文件跟踪**：bash/pwsh 造成的修改目前无法回滚；如需覆盖，可考虑回合级工作目录快照（成本较高，需权衡）。
-4. **批量删除**：插槽目前是每个会话行独立按钮；如需多选删除，需要在 `shell.overlay` 里做一个带列表的对话框。
+1. **File version history browser**: list every snapshot version of a file (time, originating turn, content preview) and support restoring a manually chosen version — all the data is already in history-file/; only the UI is missing.
+2. **UI copy localization**: the plugin's UI copy is currently hardcoded in Chinese. The host uses the `ctx.locale` service (`bind(ns)`), and the plugin could register its own entries to follow the UI language.
+3. **File tracking for terminal commands**: modifications made by bash/pwsh cannot currently be rolled back; covering them might mean turn-level working-directory snapshots (high cost, a trade-off to weigh).
+4. **Bulk delete**: the slot is currently a separate button on each session row; multi-select deletion would need a dialog with a list inside `shell.overlay`.
 
-**已知的残余边界**（v14 之后仍存在，属应用设计而非插件缺陷）：
+**Known residual boundaries** (still present after v14; they are app design, not plugin defects):
 
-- 若被删会话在宿主内存中仍是 live（本次运行期间被激活过 agent），行会被事件即时摘掉，但**重连后的全量基线拉取**可能把它带回来（宿主 corpus 对 live 会话无条件收录）——表现为极罕见场景下"重连后幽灵复现"，重启即清。宿主 `SessionStore` 无公开移除 API，插件无法强制处置 live 会话。
+- If a deleted session is still live in host memory (an agent was activated for it during this run), the row is removed immediately by the event, but **the full baseline fetch after a reconnect** may bring it back (the host corpus includes live sessions unconditionally) — showing up as 「the ghost reappears after a reconnect」 in extremely rare cases, cleared by a restart. The host `SessionStore` has no public removal API, so a plugin cannot forcibly dispose of a live session.
 
-**红线（改动时务必遵守）**：
+**Hard rules (must be followed when changing things)**:
 
-- 不要引入任何原生弹窗（`window.confirm/alert/prompt`）——会重现输入框卡死
-- 不要试图改 DSH 状态机或从客户端服务强行刷新列表——只能靠宿主服务产生真实变更
-- 不要导入 Harness 客户端包；要抄就抄 markup/CSS/行为
-- 删文件的顺序不能变：**先删文件，再走 registry 服务收尾**（顺序反了 detach 不生效、不推送）
+- Do not introduce any native dialog (`window.confirm/alert/prompt`) — it brings the frozen composer back
+- Do not try to modify the DSH state machine or force a list refresh from client services — only real changes through host services
+- Do not import Harness client packages; if you need something, copy the markup/CSS/behavior
+- The delete order must not change: **delete the files first, then wrap up through the registry services** (reversed, detach does not take effect and nothing is pushed)

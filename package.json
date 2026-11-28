@@ -5,6 +5,9 @@
   "type": "module",
   "description": "会话管理：侧栏永久删除会话；用户消息可编辑重发与撤销回滚，AI 改过的文件自动快照、回滚时一并还原",
   "license": "MIT",
+  "scripts": {
+    "test": "node test/run-all.mjs"
+  },
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
@@ -18,7 +21,9 @@
     "icon.svg",
     "locale/*.json",
     "README.md",
-    "INSTALL.md"
+    "README.zh-CN.md",
+    "INSTALL.md",
+    "INSTALL.zh-CN.md"
   ],
   "icon": "./icon.svg",
   "meta": {

@@ -1,67 +1,69 @@
-# 会话管理插件（dsh-session-manager）安装与配置说明
+**English** | [简体中文](INSTALL.zh-CN.md)
 
-> 适用版本：插件 v1.0.16 ｜ DSH（DeepSeek Harness）0.2.x
-> 包名 `dsh-session-manager`，界面显示名「会话管理 / Session Manager」
+# Session Manager plugin (dsh-session-manager) installation and configuration
+
+> Applies to: plugin v1.0.16 | DSH (DeepSeek Harness) 0.2.x
+> Package name `dsh-session-manager`, UI display name "会话管理 / Session Manager"
 
 ---
 
-## 一、这是什么
+## 1. What this is
 
-给 DSH 补上官方缺失的**会话管理**能力：
+Fills the **session management** gap that the official DSH lacks:
 
-| 功能 | 位置 | 说明 |
+| Feature | Location | Notes |
 |---|---|---|
-| 永久删除会话 | 侧栏会话行 🗑 / 「…」菜单 → 删除会话 | 真正删磁盘数据，不是归档 |
-| 编辑重发 ✏️ | 用户消息操作行 | 原地编辑后重发，其后对话与文件改动一起回滚 |
-| 撤销此轮 ↺ | 用户消息操作行 | 截断对话 + 回滚文件，原文填回底部输入框 |
-| 删除消息 🗑 | 用户消息操作行 | 只截断对话，**文件保留不动** |
-| 文件快照 | 自动 | AI 改文件前自动存档，回滚时按 git 语义还原 |
+| Permanently delete session | Sidebar session row 🗑 / "…" menu → Delete session | Really deletes the on-disk data, not an archive |
+| Edit & resend ✏️ | User message action row | Edit in place and resend, rolling back both the conversation after it and the file changes |
+| Undo this turn ↺ | User message action row | Truncates the conversation + rolls back files, and puts the original text back into the bottom input box |
+| Delete message 🗑 | User message action row | Truncates the conversation only, **files are left untouched** |
+| File snapshot | Automatic | Archives files automatically before the AI changes them, and restores them with git semantics on rollback |
 
-消息操作行按钮顺序：`[复制] [↺撤销] [✏️编辑] [🗑删除]`（助手消息行只有复制，但同样常显）。
-
----
-
-## 二、环境要求
-
-- DSH 0.2.x（桌面版 DeepSeek Harness / DSH NEXT 均可；需带 Web 客户端，`dsh.client.platform = web`）
-- **无第三方依赖**：不需要执行 `npm install`，不联网，拷过去就能装
-- 插件用到的宿主服务（均由 DSH 内置提供，无需额外安装）：
-  - 宿主侧：`webServer`、`workspaceRegistry`
-  - 客户端：`slots`、`sessions`、`uiWorkspace`、`workspaces`、`fileUpload`
+Button order in the message action row: `[Copy] [↺ Undo] [✏️ Edit] [🗑 Delete]` (assistant message rows only have Copy, but it is likewise always visible).
 
 ---
 
-## 三、安装
+## 2. Requirements
 
-### 方式 A：让 DSH 里的 AI 帮你装（推荐）
+- DSH 0.2.x (desktop DeepSeek Harness / DSH NEXT both work; it must have the Web client, `dsh.client.platform = web`)
+- **No third-party dependencies**: no `npm install` needed, no network access, just copy it over and it installs
+- Host services used by the plugin (all built into DSH, no extra installation required):
+  - Host side: `webServer`, `workspaceRegistry`
+  - Client: `slots`, `sessions`, `uiWorkspace`, `workspaces`, `fileUpload`
 
-1. 把压缩包解压到任意固定目录，例如：
-   `D:\plugins\dsh-session-manager\`（需要长期保留，不要放在临时目录）
-2. 在 DSH 里新开一个会话，对 AI 说：
+---
 
-   > 安装本地插件，路径 `D:\plugins\dsh-session-manager`，用 plugin_manager 的 install_bundle。
+## 3. Installation
 
-3. AI 会执行等价于下面的操作：
+### Option A: let the AI inside DSH install it for you (recommended)
+
+1. Extract the archive to any fixed directory, for example:
+   `D:\plugins\dsh-session-manager\` (it has to be kept long term, so do not put it in a temporary directory)
+2. Open a new session in DSH and tell the AI:
+
+   > Install the local plugin at path `D:\plugins\dsh-session-manager`, using plugin_manager's install_bundle.
+
+3. The AI will run the equivalent of the following:
 
    ```
    plugin_manager(action: "install_bundle", target: "D:\\plugins\\dsh-session-manager")
    ```
 
-4. **重启 DSH**（完全退出再打开，不是刷新页面），插件即生效。
+4. **Restart DSH** (fully quit and reopen, not a page refresh) and the plugin takes effect.
 
-### 方式 B：手动注册（AI 不可用时）
+### Option B: manual registration (when the AI is unavailable)
 
-1. 解压到固定目录（同上）。
-2. 找到当前 profile 的 `package.json`：
-   - Windows：`%USERPROFILE%\.dsh\profiles\desktop\package.json`
-   - 或 DSH 界面「设置 → 关于/诊断」里显示的 profile 路径
-3. 在 `dependencies` 中加一行（路径写你自己的解压位置，用正斜杠）：
+1. Extract to a fixed directory (same as above).
+2. Find the `package.json` of the current profile:
+   - Windows: `%USERPROFILE%\.dsh\profiles\desktop\package.json`
+   - or the profile path shown in the DSH UI under "Settings → About/Diagnostics"
+3. Add one line to `dependencies` (write your own extraction location, using forward slashes):
 
    ```json
    "dsh-session-manager": "link:D:/plugins/dsh-session-manager"
    ```
 
-4. 在 `dsh.profile.bundles` 数组里追加 `"dsh-session-manager"`。
+4. Append `"dsh-session-manager"` to the `dsh.profile.bundles` array.
 
    ```json
    "dsh": { "profile": { "bundles": [
@@ -71,126 +73,131 @@
    ]}}
    ```
 
-5. 在 `<profile>\node_modules\` 下建一个**目录联接（junction）**指向源码目录，
-   或直接执行 `npm install` 让 `link:` 依赖生成链接：
+5. Create a **directory junction** under `<profile>\node_modules\` that points to the source directory,
+   or simply run `npm install` and let the `link:` dependency create the link:
 
    ```powershell
    New-Item -ItemType Junction -Path "$env:USERPROFILE\.dsh\profiles\desktop\node_modules\dsh-session-manager" -Target "D:\plugins\dsh-session-manager"
    ```
 
-6. 重启 DSH。
+6. Restart DSH.
 
-> 优先用方式 A：`plugin_manager` 会自动处理依赖、链接和 bundle 注册，避免手写 profile 出错。
+> Option A is preferable: `plugin_manager` handles the dependencies, links and bundle registration automatically, avoiding mistakes from hand-editing the profile.
 
 ---
 
-## 四、安装后怎么确认成功
+## 4. How to confirm the installation succeeded
 
-1. 重启后侧栏任意会话行悬停 → 出现垃圾桶图标；「…」菜单里多一项红色「删除会话」。
-2. 任意用户消息下方操作行 → 出现 `↺` 与 `✏️`（原本只有复制）。
-3. 让 AI 查一下（可选）：
+1. After restarting, hover any session row in the sidebar → a trash-can icon appears; the "…" menu gains an extra red "Delete session" item.
+2. In the action row below any user message → `↺` and `✏️` appear (originally there was only copy).
+3. Ask the AI to check (optional):
 
    ```
    plugin_manager(action: "list_plugins")
    ```
-   列表里应有 `dsh-session-manager`，且为启用状态。
-4. 插件列表/日志里显示名应为「会话管理」，描述包含「删除会话、编辑重发、撤销回滚…」。
+   The list should contain `dsh-session-manager`, and it should be in the enabled state.
+4. In the plugin list / logs the display name should be "会话管理 / Session Manager", and the description should contain "删除会话、编辑重发、撤销回滚…".
 
 ---
 
-## 五、配置项
+## 5. Configuration options
 
-**本插件没有用户可配置项**（`index.js` 未声明 `Config` schema）。装上即用，没有开关、没有设置页。
+**This plugin has no user-configurable options** (`index.js` declares no `Config` schema). It works as soon as it is installed; there are no switches and no settings page.
 
-以下为**写死在代码里的行为参数**，仅供了解（要改需改源码并重启）：
+The following are **behavioral parameters hardcoded in the code**, given for information only (changing them means editing the source and restarting):
 
-| 参数 | 值 | 位置 |
+| Parameter | Value | Location |
 |---|---|---|
-| 源文件快照大小 | **不设上限**（读不到时告警并跳过） | `index.js` `recordToolCall` |
-| 图片附件 | 单张 20 MB、单条最多 20 张、总量 200 MB（**对齐官方** `maxImageBytes` / `maxImagesPerMessage` / `maxMessageImageBytes` 默认值） | `client.js` `SE_IMAGE_MAX_*` |
-| 普通文件附件 | 单件 200 MB 防护上限（官方对非图片文件无硬限制） | `client.js` `SE_FILE_MAX_BYTES` |
-| 附件回填读取上限 | 200 MB | `index.js` `ATTACHMENT_READ_LIMIT` |
-| 被快照的工具 | `str_replace_editor`、`write`、`edit` | `index.js` `FILE_TOOL_PATHS` |
-| 插件 HTTP 路由 | `POST /api/session-delete`<br>`POST /api/session-attach`<br>`POST /api/session-attachment`<br>`POST /api/session-history-carry`<br>`POST /api/session-files-restore`<br>`POST /api/session-rollback-begin` / `-list` / `-undo` / `-clear`<br>`POST /api/session-files-undo-rollback`<br>`POST /api/session-turn-info` | `index.js` |
+| Source file snapshot size | **No upper limit** (warns and skips when it cannot be read) | `index.js` `recordToolCall` |
+| Image attachments | 20 MB each, at most 20 per message, 200 MB in total (**matching the official** `maxImageBytes` / `maxImagesPerMessage` / `maxMessageImageBytes` defaults) | `client.js` `SE_IMAGE_MAX_*` |
+| Regular file attachments | 200 MB defensive limit per file (the official has no hard limit for non-image files) | `client.js` `SE_FILE_MAX_BYTES` |
+| Attachment refill read limit | 200 MB | `index.js` `ATTACHMENT_READ_LIMIT` |
+| Tools that are snapshotted | `str_replace_editor`, `write`, `edit` | `index.js` `FILE_TOOL_PATHS` |
+| Plugin HTTP routes | `POST /api/session-delete`<br>`POST /api/session-attach`<br>`POST /api/session-attachment`<br>`POST /api/session-history-carry`<br>`POST /api/session-files-restore`<br>`POST /api/session-rollback-begin` / `-list` / `-undo` / `-clear`<br>`POST /api/session-files-undo-rollback`<br>`POST /api/session-turn-info` | `index.js` |
 
-> 路由只监听本机（localhost/127.0.0.1 等），供插件自己的客户端调用，普通用户无需关心。
-
----
-
-## 六、数据存放在哪里
-
-- **文件快照**：`<会话目录>/history-file/`
-  - `manifest.jsonl`：每行 `{seq, turn, time, tool, path, blob}`，记录改前状态
-  - `blobs/<sha256>`：按内容哈希去重的内容库；`blob=null` 表示当时文件不存在（回滚时删除该文件）
-  - 会话目录位于 `%USERPROFILE%\.dsh\sessions\<项目编码>\<会话编码>\`
-  - **备份不写进工作区**，也不落地成同名文件——按内容哈希命名，对应关系看 manifest 的 `path`
-  - **随会话删除自动清理**，不占额外空间
-  - **回滚/编辑重发不会丢备份**（v55）：这些操作 fork 出新会话后，插件会把原会话的账本结转过来（`/api/session-history-carry`，另挂 `session/created` 钩子覆盖官方「分支」按钮）
-  - `last-rollback.json`（v61/v62）：最近一次回滚的"回滚前现场"（`before: [{path, blob}]`）与被消费的账本条目；折叠条上的「撤销」用它还原文件，只保留最近一次
-- **待确认的撤销**（v62）：`%USERPROFILE%\.dsh\storages\session-manager-rollback.json` = `{ [childId]: { originalId, keepSeq, turn, at } }`。撤销此轮后原会话先保留，登记在这里；在子会话发出新消息（`updatedAt` 越过 `at`）后，原会话与其文件备份永久删除
-- **会话草稿**（撤销后预填输入框用）：浏览器 `localStorage` 的 `dsh.conversation.<sessionId>`，由 DSH 自身管理
-- **待发附件**（v56，撤销后回填的图片/文件）：浏览器 `localStorage` 的 `dsh-session-manager.pendingAttachments.<sessionId>`，只存附件 id 与原文文本；重启后输入框挂载时按 id 读回字节重新注入，正式发出后自动删除。附件对象本身在 `%USERPROFILE%\.dsh\attachments\v1\`
-- **旧版本残留**：v23 之前快照在 `%USERPROFILE%\.dsh\file-history`，插件启动时会自动删掉这个旧目录
-- **未登记会话巡检**：启动 5 秒后做一次只读扫描，把「磁盘上有、却不在任何工作区里」的会话写进宿主日志（`console.warn`），**不删除任何数据**；用于排查侧栏「未分组」的来源
+> The routes listen only on the local machine (localhost/127.0.0.1 and so on) and are called by the plugin's own client; ordinary users do not need to care about them.
 
 ---
 
-## 七、卸载
+## 6. Where the data is stored
 
-任选其一：
-
-- 让 AI 执行：`plugin_manager(action: "remove_bundle", target: "dsh-session-manager")`
-- 或手动：从 profile `package.json` 的 `dsh.profile.bundles` 和 `dependencies` 里删掉 `dsh-session-manager`，重启 DSH，再删除源码目录。
-
-卸载**不会**删除已产生的 `history-file/`；它们在各自会话目录里，随会话删除而消失。
-
----
-
-## 八、已知限制
-
-1. **终端命令的文件修改无法回滚**：只有 `write` / `edit` / `str_replace_editor` 三个文件工具会被快照；bash/pwsh 里改的文件不跟踪。
-2. **回滚会覆盖手动修改**：git 语义——恢复到快照时刻，对话期间你手动改的内容会被盖掉。
-3. **快照只覆盖插件启用之后的活动**：装插件之前的会话没有历史可回滚。
-4. **只快照绝对路径**：工具用相对路径时跳过。
-5. **超大文件的快照会占用磁盘**：源文件快照不设大小上限（v60 起），所以改动几百 MB 的产物文件时，`history-file/blobs/` 也会存下同等大小的副本；回滚后只保留未消费的版本，删会话时整目录一起清掉。
-6. **撤销回滚的窗口只到"发出下一条消息"为止**（v62）：撤销此轮后原会话先保留（侧栏隐藏），聊天区上方折叠条提供「撤销」；一旦在子会话里发出新消息，原会话与其文件备份**立即永久删除**，折叠条消失。`last-rollback.json` 只保留最近一次回滚的现场。
-7. **附件回填的边界**（v51）：编辑重发与撤销会把原消息的图片/文件一并带回（图片经宿主读回原字节、重发时重新内联）。但附件对象若已被 DSH 清理或损坏（摘要校验不过），该附件会被跳过——只少这一个附件，不会阻断编辑。
-8. **删除当前打开的会话**：会自动在同一项目里新建空白会话并切过去（窗口不残留已删内容）。
-9. **极罕见的“幽灵行”**：若被删会话在本次运行中仍被宿主内存视为 live，重连后全量拉取可能带回该行，重启即清（宿主未提供移除 live 会话的公开 API，插件无法强制处理）。
-10. 插件**界面文案为中文硬编码**（英文界面下按钮的 tooltip 等仍是中文；插件列表的标题/描述有中英双语）。
-11. **「未分组」分组被隐藏**（v50）：这是官方的兜底分组，装的是「磁盘上有、却没登记进任何工作区」的游离会话。插件把它连组头一起隐藏，**不删任何数据**；这些会话文件仍在 `%USERPROFILE%\.dsh\sessions\` 下。要恢复显示，把 `client.js` 里的 `SE_HIDE_UNGROUPED` 改成 `false` 再重启。
-12. **会话登记兜底不是万能**：新建/分叉后插件会补一次 `attachSession`，但若会话的 cwd 根本没有对应的工作区记录（例如在 `C:\Users\MX\.dsh\profiles\desktop` 里开的会话），只能记日志提醒，不会凭空创建文件夹。
-13. **备份随会话走，不落地到工作区**：`history-file/` 在会话目录里，`blobs/` 用内容哈希命名，所以你**不会**在项目文件夹里看到备份文件。需要查看具体版本时看 `manifest.jsonl`（含 `path`），或改用插件提供的版本浏览器（见 HANDOFF 下一步方向）。
-14. **v55 之前的会话历史无法追溯备份**：fork 子会话的账本此前不会结转，所以老会话里「继承来的那部分历史」没有备份，回滚时只能靠日志反推（`write` 覆盖的文件无法还原）。**从 v55 起不再发生**，但已经丢掉的历史备份无法找回。
+- **File snapshots**: `<session directory>/history-file/`
+  - `manifest.jsonl`: each line is `{seq, turn, time, tool, path, blob}`, recording the state before the change
+  - `blobs/<sha256>`: a content store deduplicated by content hash; `blob=null` means the file did not exist at that moment (it is deleted on rollback)
+  - Session directories live in `%USERPROFILE%\.dsh\sessions\<project-code>\<session-code>\`
+  - **Backups are not written into the workspace**, nor do they land as files of the same name — they are named by content hash, and the mapping is in the manifest's `path`
+  - **Cleaned up automatically when the session is deleted**, taking no extra space
+  - **Rollback / edit & resend do not lose backups** (v55): after these operations fork a new session, the plugin carries the original session's ledger over (`/api/session-history-carry`, plus a `session/created` hook that overrides the official "branch" button)
+  - `last-rollback.json` (v61/v62): the "scene before rollback" of the most recent rollback (`before: [{path, blob}]`) together with the ledger entries consumed by it; the "Undo" on the collapse bar uses it to restore files, and only the most recent one is kept
+- **Pending undo** (v62): `%USERPROFILE%\.dsh\storages\session-manager-rollback.json` = `{ [childId]: { originalId, keepSeq, turn, at } }`. After "undo this turn" the original session is kept for now and registered here; once a new message is sent in the child session (`updatedAt` passes `at`), the original session and its file backups are deleted permanently
+- **Session drafts** (used to prefill the input box after an undo): the browser `localStorage` key `dsh.conversation.<sessionId>`, managed by DSH itself
+- **Pending attachments** (v56, the images/files refilled after an undo): the browser `localStorage` key `dsh-session-manager.pendingAttachments.<sessionId>`, storing only the attachment ids and the original text; after a restart, when the input box mounts, the bytes are read back by id and reinjected, and they are deleted automatically once actually sent. The attachment objects themselves are in `%USERPROFILE%\.dsh\attachments\v1\`
+- **Leftovers from old versions**: before v23 snapshots lived in `%USERPROFILE%\.dsh\file-history`; the plugin deletes this old directory automatically when it starts
+- **Unregistered-session scan**: 5 seconds after startup a one-off read-only scan writes the sessions that "exist on disk but are not in any workspace" into the host log (`console.warn`), **deleting no data at all**; it is there to investigate where the sidebar's "Ungrouped" comes from
 
 ---
 
-## 九、故障排查
+## 7. Uninstall
 
-| 现象 | 处理 |
+Choose either one:
+
+- Ask the AI to run: `plugin_manager(action: "remove_bundle", target: "dsh-session-manager")`
+- Or manually: remove `dsh-session-manager` from `dsh.profile.bundles` and `dependencies` in the profile's `package.json`, restart DSH, then delete the source directory.
+
+Uninstalling does **not** delete the `history-file/` directories already produced; they live in their respective session directories and disappear when the session is deleted.
+
+---
+
+## 8. Known limitations
+
+1. **File changes made by terminal commands cannot be rolled back**: only the three file tools `write` / `edit` / `str_replace_editor` are snapshotted; files changed in bash/pwsh are not tracked.
+2. **Rollback overwrites manual changes**: git semantics — it restores to the moment of the snapshot, so whatever you changed by hand during the conversation gets overwritten.
+3. **Snapshots only cover activity after the plugin is enabled**: sessions from before the plugin was installed have no history to roll back.
+4. **Only absolute paths are snapshotted**: a tool call that uses a relative path is skipped.
+5. **Snapshots of very large files take disk space**: source file snapshots have no size limit (since v60), so when you change a product file of several hundred MB, `history-file/blobs/` stores a copy of the same size as well; after a rollback only the unconsumed versions are kept, and the whole directory is cleaned up when the session is deleted.
+6. **The window for undoing a rollback lasts only until "the next message is sent"** (v62): after "undo this turn" the original session is kept for now (hidden from the sidebar), and a collapse bar above the chat area offers "Undo"; as soon as a new message is sent in the child session, the original session and its file backups are **deleted permanently at once** and the collapse bar disappears. `last-rollback.json` keeps only the scene of the most recent rollback.
+7. **The limits of attachment refilling** (v51): edit & resend and undo carry the original message's images/files back along with them (images are read back byte for byte through the host and re-inlined when resending). But if an attachment object has already been cleaned up by DSH or is corrupted (fails the digest check), that attachment is skipped — only that one attachment is missing, and the edit is not blocked.
+8. **Deleting the session you currently have open**: a blank session is created in the same project automatically and switched to (no trace of the deleted content is left in the window).
+9. **Extremely rare "ghost rows"**: if a deleted session is still regarded as live in host memory during this run, a full fetch after reconnecting may bring that row back, and a restart clears it (the host provides no public API for removing a live session, so the plugin cannot force it).
+10. The plugin's **UI copy is hardcoded in Chinese** (with an English interface the button tooltips and so on are still Chinese; the plugin list title/description is bilingual Chinese and English).
+11. **The "Ungrouped" group is hidden** (v50): it is the official fallback group and holds the orphan sessions that "exist on disk but are not registered in any workspace". The plugin hides it together with its group header, **deleting no data**; those session files are still under `%USERPROFILE%\.dsh\sessions\`. To show it again, change `SE_HIDE_UNGROUPED` in `client.js` to `false` and restart.
+12. **The session-registration fallback is not a cure-all**: after creating/forking, the plugin makes one extra `attachSession` call, but if a session's cwd has no corresponding workspace record at all (for example a session opened in `C:\Users\MX\.dsh\profiles\desktop`), it can only log a reminder and will not conjure up a folder.
+13. **Backups travel with the session and do not land in the workspace**: `history-file/` is in the session directory and `blobs/` is named by content hash, so you will **not** see backup files in the project folder. To inspect a particular version, look at `manifest.jsonl` (which contains `path`), or use the version browser the plugin provides (see HANDOFF for the next-step direction).
+14. **Session history from before v55 cannot be backed up retroactively**: forked child sessions' ledgers were not carried over before this, so "the inherited part of the history" in old sessions has no backup, and on rollback you can only reconstruct it from the logs (files overwritten by `write` cannot be restored). **This no longer happens as of v55**, but history backups that were already lost cannot be recovered.
+
+---
+
+## 9. Troubleshooting
+
+| Symptom | What to do |
 |---|---|
-| 重启后侧栏没有垃圾桶 | 确认 profile 的 `bundles` 含 `dsh-session-manager`；确认 `node_modules\dsh-session-manager` 链接目标存在；看 DSH 启动日志有无插件加载报错 |
-| 有垃圾桶但点消息没有 ↺/✏️ | 该会话需为插件启用后产生；确认 DSH 是桌面版/带 Web 客户端，且客户端插件已注入 |
-| 回滚后文件没变 | 该文件不是由 `write`/`edit` 工具修改、或改动发生在插件安装前、或该轮没有产生过快照；终端命令改的也无法回滚。看宿主日志里有没有 `文件快照失败` 告警 |
-| 安装时提示版本不兼容 | 插件无 `engines` 限制，通常不会；若 DSH 版本 < 0.2 建议先升级 |
-| 想确认插件是否真的加载 | 让 AI 查 `plugin_manager list_plugins` 和 DSH 启动日志 |
-| 侧栏突然不显示「未分组」里的会话 | v50 起默认隐藏该分组（纯展示，数据仍在）。需要显示就把 `client.js` 的 `SE_HIDE_UNGROUPED` 改成 `false` 并重启 |
-| 删除会话报「会话目录未能删除…请重启后重试」 | 目录被宿主进程占用（会话在内存里仍是 live）。重启 DSH 后重试；这是 v50 的有意保护——宁可删不掉，也不留下「目录还在但登记没了」的 stray |
-| 日志里出现「发现 N 个未登记进工作区的会话」 | 只读巡检的提示，不是错误。多为官方创建路径漏登记的空壳会话；插件不自动删除它们 |
+| No trash can in the sidebar after restarting | Confirm the profile's `bundles` contains `dsh-session-manager`; confirm the link target of `node_modules\dsh-session-manager` exists; check the DSH startup log for plugin loading errors |
+| The trash can is there but messages have no ↺/✏️ | The session must be one created after the plugin was enabled; confirm DSH is the desktop build / has the Web client and that the client plugin has been injected |
+| Files did not change after a rollback | The file was not modified by the `write`/`edit` tools, or the change happened before the plugin was installed, or that turn produced no snapshot; changes made by terminal commands cannot be rolled back either. Check the host log for a "文件快照失败" (file snapshot failed) warning |
+| An incompatible-version message appears during installation | The plugin has no `engines` restriction, so normally it does not; if the DSH version is < 0.2, upgrade first |
+| You want to confirm whether the plugin really loaded | Ask the AI to check `plugin_manager list_plugins` and the DSH startup log |
+| The sidebar suddenly stops showing the sessions in "Ungrouped" | Since v50 that group is hidden by default (display only, the data is still there). To show it, change `SE_HIDE_UNGROUPED` in `client.js` to `false` and restart |
+| Deleting a session reports "会话目录未能删除…请重启后重试" (the session directory could not be deleted… please restart and retry) | The directory is held by the host process (the session is still live in memory). Restart DSH and retry; this is a deliberate safeguard in v50 — better not to delete it than to leave behind a stray where "the directory is still there but the registration is gone" |
+| The log shows "发现 N 个未登记进工作区的会话" (found N sessions not registered into any workspace) | That is a notice from the read-only scan, not an error. It is mostly hollow sessions that the official creation path forgot to register; the plugin does not delete them automatically |
 
 ---
 
-## 十、文件清单
+## 10. File list
 
 ```
 dsh-session-manager/
-├── package.json       插件清单（bundle 补丁 + 客户端入口声明）
-├── cordis.patch.yml   bundle 注册补丁（insert dsh-session-manager）
-├── index.js           宿主侧：删除接口、会话登记、文件快照、回滚接口
-├── client.js          客户端：按钮、内联编辑器、确认弹窗、流程编排、未分组隐藏
-├── locale/zh.json     中文显示名与描述
-├── locale/en.json     英文显示名与描述
-├── icon.svg           插件图标
-├── README.md          功能说明（面向使用者）
-└── INSTALL.md         本文件（安装/配置/排障）
+├── package.json       plugin manifest (bundle patch + client entry declaration)
+├── cordis.patch.yml   bundle registration patch (insert dsh-session-manager)
+├── index.js           host side: delete endpoint, session registration, file snapshots, rollback endpoints
+├── client.js          client: buttons, inline editor, confirmation dialog, flow orchestration, Ungrouped hiding
+├── locale/zh.json     Chinese display name and description
+├── locale/en.json     English display name and description
+├── icon.svg           plugin icon
+├── README.md          feature description (user-facing)
+├── README.zh-CN.md    Chinese version
+├── INSTALL.md         this file (installation/configuration/troubleshooting)
+├── INSTALL.zh-CN.md   Chinese version
+├── HANDOFF.md         development log (English)
+├── HANDOFF.zh-CN.md   Chinese version
+└── test/              endpoint tests + runner (`npm test`)
 ```
