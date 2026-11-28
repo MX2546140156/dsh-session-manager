@@ -164,8 +164,9 @@ const SE_CSS = `
   border-radius: 2px;
 }
 
-/* v54：长会话回滚的进度提示（挂在 shell.overlay，不向 body 追加节点）。
-   官方 fork 在宿主里重建前缀，长会话要几秒；没有反馈会被当成卡死。 */
+/* v65：进度提示的兜底样式。正常路径走官方输入框 notice（内置组件），
+   只有桥接不可用（例如输入框尚未挂载）时才用这块自绘卡片，因此不再画转圈
+   动画——静态文字一条，避免和系统观感冲突。 */
 .dsh-sd-progress {
   position: fixed;
   inset: 0;
@@ -179,24 +180,13 @@ const SE_CSS = `
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  padding: 12px 18px;
-  border-radius: 12px;
-  background: var(--dsw-alias-bg-layer-2);
-  color: var(--dsw-alias-label-primary);
-  box-shadow: 0 12px 36px rgba(0, 0, 0, .25), 0 2px 8px rgba(0, 0, 0, .12);
+  padding: 10px 16px;
+  border-radius: 10px;
+  background: var(--dsw-specific-input-major, var(--dsw-alias-bg-layer-2));
+  color: var(--dsw-alias-label-secondary);
+  box-shadow: var(--dsw-elevation-soft, 0 6px 20px rgba(0, 0, 0, .12));
   font-size: 13px;
   line-height: 20px;
-}
-.dsh-sd-progress-spinner {
-  width: 14px;
-  height: 14px;
-  border-radius: 999px;
-  border: 2px solid var(--dsw-alias-border-l2);
-  border-top-color: var(--dsw-alias-state-business-primary);
-  animation: dsh-sd-spin .8s linear infinite;
-}
-@keyframes dsh-sd-spin {
-  to { transform: rotate(360deg); }
 }
 
 /* 确认对话框：透明命中层 + 居中卡片，形态对齐宿主 Modal。
@@ -596,13 +586,30 @@ function seSetDialog(next) {
   }
 }
 
-// ── 进度提示状态（模块级，供 shell.overlay 插槽渲染）──────────────────────
+// ── 进度提示状态（模块级，供内置 notice 桥接与 shell.overlay 兜底使用）────
 // 长会话 fork 期间显示"正在回滚…"，避免用户以为点了没反应。
+// v65：优先走内置 notice（seNotice，见 SessionProgressBridge）；桥接不可用时
+// 才回退到自绘卡片。
 let seProgress = null
 const seProgressListeners = new Set()
 
+/** 内置 notice 的可用性（桥接组件挂载后才有 notify） */
+const seNotice = { notify: null, sessionId: null }
+
+/** 用 error 级覆盖当前提示条并附上原因（error 级官方走 toast、不渲染常驻条） */
+function seNoticeError(text) {
+  if (seNotice.notify === null) return
+  try { seNotice.notify('error', text) } catch { /* 忽略 */ }
+}
+
 function seSetProgress(next) {
   seProgress = next
+  // 有内置桥接就把文案交给官方 notice，不再自绘。
+  // 清除：info 级 notice 没有主动清除 API，但它是**按会话**的——回滚成功后
+  // 已切到子会话，原会话的提示条自然不再可见；失败路径由 seNoticeError 覆盖。
+  if (seNotice.notify !== null && next !== null) {
+    seNotice.notify('info', next)
+  }
   for (const fn of [...seProgressListeners]) {
     try { fn() } catch { /* 隔离单个订阅者异常 */ }
   }
@@ -859,7 +866,44 @@ window.__ModuleLoader__.load({
 
     // ── 确认对话框（shell.overlay）─────────────────────────────────────
 
-    // ── 进度提示（v54）：长会话回滚期间显示，避免"点了没反应"的观感 ──────
+    // ── 进度提示（v54/v65）────────────────────────────────────────────
+    //
+    // v65：不再自绘转圈卡片，改用**内置的输入框提示条**。
+    // 官方 InputActions 有 `notify(level, text)`，会在输入框卡片里渲染一个
+    // 原生 notice（自带圆角底色与主题色，见 InputBar 的 notice 节点）；
+    // 这正是 DSH 自己的「命令结果/业务通知」展示方式，观感与系统一致。
+    //
+    // 桥接方式：在 `conversation.input.overlay`（scope: session 的列表插槽，
+    // 标准 props 里带 inputActions / sessionId）注册一个返回 null 的组件，
+    // 把当前会话的 notify 暴露给模块级变量——这是客户端插件唯一能拿到
+    // InputActions 的合规途径（不能 import Harness 包，也没有 toast 服务）。
+    //
+    // 清理：info 级 notice 没有"主动清除"的 API，但它是**按会话**的，
+    // 回滚期间切换会话（openSession(childId)）后原会话的 notice 自然不再可见；
+    // 失败路径统一改用 error 级（error 走 toast，且会把残留的 info 条替换掉）。
+    //
+    // 注：seNotice 是模块级的（定义见 seSetProgress 附近），这里不能再声明一个
+    // 同名局部变量——否则会遮蔽模块级对象，桥接永远写不到它。
+
+    function SessionProgressBridge(props) {
+      const { inputActions, sessionId } = props
+      React.useEffect(() => {
+        if (!inputActions || typeof inputActions.notify !== 'function') return undefined
+        const sid = sessionId ?? null
+        seNotice.notify = (level, text) => {
+          try { inputActions.notify(level, text) } catch { /* 忽略 */ }
+        }
+        seNotice.sessionId = sid
+        return () => {
+          if (seNotice.sessionId === sid) {
+            seNotice.notify = null
+            seNotice.sessionId = null
+          }
+        }
+      }, [inputActions, sessionId])
+      return null
+    }
+
     function SessionProgress() {
       const [text, setText] = React.useState(seProgress)
       React.useEffect(() => {
@@ -868,14 +912,14 @@ window.__ModuleLoader__.load({
         sync()
         return () => { seProgressListeners.delete(sync) }
       }, [])
-      if (text === null) return null
+      // 有内置桥接时不再渲染任何东西（提示已交给官方 notice）
+      if (text === null || seNotice.notify !== null) return null
       return h(
         'div',
         { className: 'dsh-sd-progress' },
         h(
           'div',
           { className: 'dsh-sd-progress-card' },
-          h('span', { className: 'dsh-sd-progress-spinner' }),
           h('span', { className: 'dsh-sd-progress-text' }, text),
         ),
       )
@@ -1112,8 +1156,23 @@ window.__ModuleLoader__.load({
       }
     }
 
-    async function postJsonQuiet(path, body) {
-      const resp = await fetch(path, {
+    /**
+     * 等内置提示桥接切到目标会话后再写文案（切换会话是异步的，桥接要重新挂载）。
+     * 超过 timeoutMs 静默放弃——提示只是锦上添花，不能影响主流程。
+     */
+    function notifyWhenReady(expectedSessionId, text, timeoutMs = 2500) {
+      const deadline = Date.now() + timeoutMs
+      const attempt = () => {
+        if (seNotice.notify !== null && seNotice.sessionId === expectedSessionId) {
+          try { seNotice.notify('info', text) } catch { /* 忽略 */ }
+          return
+        }
+        if (Date.now() < deadline) window.setTimeout(attempt, 120)
+      }
+      attempt()
+    }
+
+    async function postJsonQuiet(path, body) {      const resp = await fetch(path, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(body),
@@ -1136,6 +1195,9 @@ window.__ModuleLoader__.load({
         }
         await refreshRollbackState()
         const n = Array.isArray(res.restored) ? res.restored.length : 0
+        // v65：回到原会话后覆盖它残留的"正在…"提示条（内置 notice 没有清除 API，
+        // 只能改写文案）。等桥接切到原会话再写，否则会写到刚被删掉的子会话上。
+        if (originalId) notifyWhenReady(originalId, `已撤销回滚，文件已还原${n > 0 ? `（${n} 个）` : ''}`)
         console.info(`[dsh-session-manager] 已撤销回滚：还原 ${n} 个文件，回到原会话`)
       } catch (e) {
         console.warn('[dsh-session-manager] 撤销回滚失败：', e)
@@ -1694,6 +1756,11 @@ window.__ModuleLoader__.load({
           runDetached('刷新撤销状态', () => refreshRollbackState())
           mark('登记待确认')
           reportPerf('撤销此轮')
+        } catch (e) {
+          // v65：失败时用 error 级覆盖 info 提示条（官方 error 级走 toast，
+          // 常驻条被替换掉，用户也能看到真实原因）
+          seNoticeError(`回滚失败：${e && e.message ? e.message : e}`)
+          throw e
         } finally {
           hideProgress()
         }
@@ -2363,7 +2430,14 @@ window.__ModuleLoader__.load({
         }, DeleteSessionMenuItem))
         // v63：撤销提示改为输入框卡片顶部的一行（DOM 注入，由 scan 批次补挂），
         // 不再占用 shell.overlay。
-        // 轮询待确认的撤销：用于显示这一行、隐藏原会话行、以及在用户发出新消息后收尾。
+        // v65：把输入框的官方 notify 桥接出来——回滚/删除期间的"正在…"提示
+        // 交给内置 notice（输入框卡片内的提示条），不再自绘转圈浮层。
+        pluginCtx.slots.inject('conversation.input.overlay', () => pluginCtx.slots.register({
+          name: 'conversation.input.overlay',
+          id: 'session-manager-notice-bridge',
+          order: 900,
+        }, SessionProgressBridge))
+        // 轮询待确认的撤销：用于显示提示行、隐藏原会话行、以及在用户发出新消息后收尾。
         // 没有待办时请求也很轻（一个小 JSON），但只在有记录时才保持轮询。
         pluginCtx.effect(() => {
           let stopped = false
