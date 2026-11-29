@@ -346,7 +346,7 @@ v65：**回滚等待提示改用内置组件**（用户反馈："那个转圈动
 - **清除**：info 级 notice **没有主动清除 API**（`notices` store 只在 `notify` / 状态机 `notice` 效果里被 set，全程没有 set(null)）。利用两点规避：① notice 是**按会话**的，回滚成功后切到子会话，原会话的提示条自然不可见；② 失败路径改发 `error` 级（error 级官方走 toast、不渲染常驻条，同时把残留 info 条替换掉）；③ 从折叠条撤销回到原会话时，用 `notifyWhenReady(originalId, '已撤销回滚…')` 等桥接切过去再改写文案，避免残留"正在…"
 - 兼容：桥接不可用（`inputActions` 没传或输入框未挂载）时自动回退到自绘卡片，功能不丢
 
-v66（当前）：**侧栏批量删除**（用户要求："做侧栏批量删除会话功能吧"）。
+v66：**侧栏批量删除**（用户要求："做侧栏批量删除会话功能吧"）。
 
 - **入口**：`sidebar.footer.action`（设置项旁边的 list 插槽）。一个图标按钮两态切换：空闲＝清单图标（"批量删除会话"），激活＝`全选 / 删除 N / ×`
 - **为什么不用 `sidebar.workspaces.session.row.leading`**：该插槽只在 `!row.archived && !row.blank && showStatus === false` 时渲染（有活跃状态时那一格让给状态点），复选框会时隐时现。改为**把复选框 DOM 注入同一个 16px 行首格**（`row.firstElementChild`，始终存在），并用不透明底色盖住原状态点
@@ -358,7 +358,44 @@ v66（当前）：**侧栏批量删除**（用户要求："做侧栏批量删除
 - **Esc**：退出多选；但插件自己的对话框打开时（`seDialog !== null`）不响应，交给对话框
 - **测试**：`test/client-smoke.test.mjs` —— 用 Node `vm` + `window`/`document`/React 桩加载 `client.js`，断言顶层与工厂函数无异常、返回 `apply`/`inject`、批量删除的注册代码在位、未使用原生 `confirm/alert`
 
+v67：**批量删除入口挪到「工作区」标题行**（用户要求："把批量多选按钮挪到上面图里右边的位置，跟搜索排序添加工作区并排"）。
+
+- **为什么用 DOM 注入而不是插槽**：那一行（左边「工作区」、右边搜索/视图选项/添加工作区）**没有 list 插槽**。`sidebar.workspaces` 是 `single` 且已被应用的浏览器占用，`sidebar.workspaces.session.row.leading` 是每行的。所以注入到 `[class*="_headerActions"]`（官方右侧图标组）
+- **从 CSS 读到两条官方约束**：`_headerActions` 有 `max-width:60px; overflow:hidden`（正好放两个 16px 图标按钮），图标是 **16×16**、`gap:4px`。所以注入时用内联样式把 `maxWidth` 放开，按钮尺寸对齐 16×16
+- **多选模式**：这一行换成 `全选 / 删除 N / ×`，同时用内联 `display:none` 把官方三个控件与搜索位临时隐藏（退出时按原样恢复）——36px 高的行放不下更多东西。与邮件类应用"多选时工具栏换一套"的做法一致
+- **容器查找**：`[class*="_headerActions"]` 子串匹配（class 带构建哈希）；兜底 `[class*="_sectionHeader"]`，但**仅在含 `[class*="_searchSlot"]`（宽态）时**使用，避免侧栏收成 rail 时把按钮塞进窄栏
+- **重挂**：React 重渲染会抹掉注入节点，所以在 mutation 的 rAF 批次里补挂（每批一次 `querySelector`），另加 1.5s 低频兜底；清理时移除节点并把动过的 `display` 全部还原
+- v66 的 `sidebar.footer.action` 注册与 `SidebarBatchAction` React 组件**已移除**（侧栏底部恢复应用原样）
+- **测试**：`test/client-smoke.test.mjs` 改为断言 `syncBatchHeader` 与 `_headerActions` 选择器在位，不再断言旧的底部注册
+
+v68：**批量工具栏改图标 + 批量置顶**（用户带图反馈："「工作区」三个字位置变了"，以及"把全选、删除按钮改成图标，中间再插个置顶/取消置顶图标"）。
+
+- **「工作区」右移的 bug**：v67 用 `display:none` 隐藏搜索位，而那个位置带 `flex:1; margin-left:auto`——它才是把标题顶到左边的撑杆，删掉标题就右移了。改为只做视觉隐藏（`visibility:hidden` + `pointer-events:none`），仍占 flex 空间；清理时两个属性一起还原
+- **图标化**：四个控件统一成 16×16 图标按钮，对齐官方 `_iconButton`（`width:16px;height:16px`、`var(--dsw-radius-xs)`）；提示里带数量（如「删除选中的 3 个会话」）。删除用 `--dsw-alias-state-error-primary` 着色以示破坏性；禁用态 `opacity:.35`
+- **顺序**：全选 → 置顶/取消置顶 → 删除 → 取消
+- **批量置顶**：`workspaces` 客户端服务其实有 `pinSession(sessionId)` / `unpinSession(sessionId)`，只是 Inspect 的服务目录没列全；已在 `dsh-api-workspace-controller/lib/client.js` 里核对（`class WorkspaceController ... super(ctx, "workspaces")`）。每次调用返回完整的 `pinnedSessionIds`
+- **置顶顺序**：宿主是"最近置顶的排在前面"，所以按选中顺序 A、B、C 逐个置顶会变成 C、B、A。循环改为**反序**执行，视觉顺序保持不变
+- **置顶状态**：读 `workspaces.list.getSnapshot().pinnedSessionIds`（与侧栏浏览器同源）。选中的全部已置顶时，图标翻成"取消置顶"，动作为取消
+- 进度与收尾复用内置 notice 路径（`seSetProgress` → `seNoticeTransient`），与批量删除一致
+
+v69：**工具栏按钮对齐内置头部图标**（用户反馈："按钮的hover状态和间距都没有，要对齐内置那几个按钮，置顶按钮要复用列表里的"）。
+
+- 从 `WorkspaceBrowser` 的 CSS 读到真实规格：头部图标是 **28×28** 点击区（`radius: --dsw-radius-sm`）、内部 **16px** 图标、`color: --dsw-alias-label-secondary`、`:hover { background: --dsw-alias-interactive-bg-hover }`；`focus-visible` 用 `--dsw-focus-ring-*` 且 `outline-offset: -2px`；行自身的 `gap` 是 **4px**
+- 我们之前是 16×16 且 hover 只变色，所以显得又挤又平。现在尺寸/圆角/图标大小/hover 背景/focus ring 全部一致，容器保持 4px 间距（与相邻按钮的间距节奏相同）
+- **置顶图形**：不再是自绘图钉，直接用 `dsh-client-ui-primitives` 里 `IconPinFillRegular` 的原始路径（也就是会话列表 `PinnedIndicator` 用的同一个图形），路径数据逐字照抄。置顶/取消置顶两态共用同一个图形，动作与数量放在 tooltip 里
+- 删除按钮保留 `--dsw-alias-state-error-primary` 作为常态色，以示破坏性
+
+v70（当前）：**置顶图标两态**（用户带图反馈："置顶和未置顶的图标不对"）。
+
+- v69 两态用了同一个实心图钉，所以按钮看不出选中项当前是否已置顶，只有 tooltip 不同——这是我理解「复用列表里的」时理解偏了
+- 官方约定是从 `PinSessionMenuItem`（以及行内 hover 置顶按钮）读到的：**`pinned ? IconPinFillRegular : IconPinOutlineRegular`**，即图标表示**当前状态**，动作交给文案/tooltip
+- 据此修正：全部选中项已置顶时渲染 `SE_PIN_FILL_SVG`，否则渲染 `SE_PIN_OUTLINE_SVG`（两套路径均逐字照抄 `IconPinFill` / `IconPinOutline`，与列表像素级一致）；tooltip 仍是「置顶（N 个）」/「取消置顶（N 个）」
+- 部分已置顶时显示空心图钉、点击把其余补上置顶——与会话菜单的单条规则一致
+
+
 **工作方式（用户指定）**：以后每次插件更新，用户都会**重启 DSH NEXT 验收**——改完必须提醒重启；v18/v19 用户明确授权由 agent 代为重启。
+
+**不要自行提交（用户 2026-11-29 明确要求）**：改动一律留在工作区，等用户明确说「提交」时，再把这一批改动**合并成一个** commit 提交；中间不要产生零碎提交，也不要擅自 push。
 
 ---
 

@@ -123,7 +123,7 @@ check('inject 含 slots', Array.isArray(plugin?.inject) && plugin.inject.include
 // 关键结构抽查（防止重构时误删）
 check('批量删除图标常驻', code.includes('SE_BATCH_SVG') && code.includes('SE_CHECK_MARK_SVG'), true)
 check('批量状态是模块级单例', code.includes('const seBatch = { active: false'), true)
-check('底部动作插槽已注册', code.includes("pluginCtx.slots.inject('sidebar.footer.action'"), true)
+check('标题栏批量控件已注入', code.includes('function syncBatchHeader()') && code.includes("'[class*=\"_headerActions\"]'"), true)
 check('行首复选框接入增量扫描', code.includes('if (seBatch.active) syncBatchRows()'), true)
 check('capture 阶段拦截行点击', code.includes("document.addEventListener('click', onBatchClickCapture, true)"), true)
 check('未使用原生 confirm/alert', /window\.(confirm|alert|prompt)\(/.test(code), false)

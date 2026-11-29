@@ -53,6 +53,26 @@ const SE_CHECK_MARK_SVG = `<svg viewBox="0 0 12 12" fill="none" xmlns="http://ww
 <path d="M2.2 6.3l2.4 2.4 5.1-5.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>`
 
+// v68：批量工具栏图标（16×16，与官方 headerActions 里的 iconButton 同尺寸）
+//   全选：方框内打勾（与"进入批量"的清单图标区分开）
+const SE_SELECT_ALL_SVG = `<svg viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+<rect x="2.2" y="2.6" width="11.6" height="10.8" rx="2.2" stroke="currentColor" stroke-width="1.2"/>
+<path d="M5.1 8.1l1.9 1.9 3.9-4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>`
+
+//   置顶：复用会话列表/菜单里那套图钉（primitives 的 IconPinFill / IconPinOutline，
+//   路径数据逐字照抄）。官方约定是 **已置顶=实心、未置顶=空心**，
+//   见 ui-workspace 的 PinnedIndicator 与 PinSessionMenuItem
+const SE_PIN_FILL_SVG = `<svg viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" stroke-width="1">
+<path d="M9.96976 1.70572L13.1554 3.93629L10.9019 8.12317L11.5158 11.605L10.7192 12.7427L2.52767 7.00693L3.3243 5.86922L6.80612 5.25528L9.96976 1.70572Z" fill="currentColor" stroke="currentColor" stroke-linejoin="round"/>
+<path d="M6.05285 9.47511C6.27284 9.16094 6.70586 9.08458 7.02003 9.30457C7.3342 9.52455 7.41055 9.95757 7.19057 10.2717L3.98587 14.4708L3.21223 13.9291L6.05285 9.47511Z" fill="currentColor"/>
+</svg>`
+
+const SE_PIN_OUTLINE_SVG = `<svg viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" stroke-width="1">
+<path d="M9.96976 1.70572L13.1554 3.93629L10.9019 8.12317L11.5158 11.605L10.7192 12.7427L2.52767 7.00693L3.3243 5.86922L6.80612 5.25528L9.96976 1.70572Z" stroke="currentColor" stroke-linejoin="round"/>
+<path d="M6.05285 9.47511C6.27284 9.16094 6.70586 9.08458 7.02003 9.30457C7.3342 9.52455 7.41055 9.95757 7.19057 10.2717L3.98587 14.4708L3.21223 13.9291L6.05285 9.47511Z" fill="currentColor"/>
+</svg>`
+
 const SE_PENCIL_SVG = `<svg viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
 <path d="M11.2 2.6a1.5 1.5 0 0 1 2.1 2.1L6.2 11.8l-2.9.9.9-2.9 7-7.2z" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M10.1 3.7l2.1 2.1" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
@@ -215,77 +235,67 @@ const SE_CSS = `
   border-radius: var(--dsw-radius-md, 8px);
 }
 
-/* 底部动作区：普通态是一个图标按钮，批量态换成"已选 N / 删除 / 取消" */
+/* 标题栏里的批量入口（v67–v69）：注入到官方「工作区」标题行的 headerActions，
+   与搜索/视图选项/添加工作区并排。
+
+   尺寸/交互全部对齐官方那三个按钮（WorkspaceBrowser 模块的 iconButton 类）：
+     width/height 28px、radius --dsw-radius-sm、图标 16px、
+     常态色 --dsw-alias-label-secondary、
+     hover background: --dsw-alias-interactive-bg-hover、
+     focus-visible 用 --dsw-focus-ring-* 且 offset -2px。
+   容器间距 4px，与 headerActions 自身的 gap 一致。 */
+.dsh-sd-header-batch {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
 .dsh-sd-batch-toggle,
+.dsh-sd-batch-all,
+.dsh-sd-batch-pin,
+.dsh-sd-batch-confirm,
 .dsh-sd-batch-cancel {
   appearance: none;
   border: none;
   background: none;
   cursor: pointer;
-  color: var(--dsw-alias-label-tertiary);
-  width: 26px;
-  height: 26px;
+  color: var(--dsw-alias-label-secondary);
+  width: 28px;
+  height: 28px;
   padding: 0;
-  border-radius: 6px;
+  border-radius: var(--dsw-radius-sm);
   flex: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
 }
 .dsh-sd-batch-toggle:hover,
-.dsh-sd-batch-cancel:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
-  color: var(--dsw-alias-label-primary);
-}
+.dsh-sd-batch-all:hover,
+.dsh-sd-batch-pin:hover,
+.dsh-sd-batch-cancel:hover { background: var(--dsw-alias-interactive-bg-hover); }
+.dsh-sd-batch-confirm { color: var(--dsw-alias-state-error-primary); }
+.dsh-sd-batch-confirm:hover { background: var(--dsw-alias-interactive-bg-hover); }
 .dsh-sd-batch-toggle svg,
+.dsh-sd-batch-all svg,
+.dsh-sd-batch-pin svg,
+.dsh-sd-batch-confirm svg,
 .dsh-sd-batch-cancel svg { width: 16px; height: 16px; display: block; }
-.dsh-sd-batch-toggle[data-active="true"] {
-  background: var(--dsw-alias-interactive-bg-hover);
-  color: var(--dsw-alias-label-primary);
-}
-.dsh-sd-batch-bar {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-.dsh-sd-batch-all {
-  appearance: none;
-  border: none;
-  background: none;
-  cursor: pointer;
-  padding: 0 2px;
-  height: 24px;
-  color: var(--dsw-alias-label-secondary);
-  font: inherit;
-  font-size: 12px;
-  line-height: 24px;
-  white-space: nowrap;
-}
-.dsh-sd-batch-all:hover { color: var(--dsw-alias-label-primary); }
-.dsh-sd-batch-confirm {
-  appearance: none;
-  border: none;
-  cursor: pointer;
-  padding: 0 8px;
-  height: 24px;
-  border-radius: 6px;
-  background: var(--dsw-alias-state-error-primary);
-  color: #fff;
-  font: inherit;
-  font-size: 12px;
-  line-height: 24px;
-  white-space: nowrap;
-}
+.dsh-sd-batch-toggle:disabled,
+.dsh-sd-batch-all:disabled,
+.dsh-sd-batch-pin:disabled,
 .dsh-sd-batch-confirm:disabled {
   cursor: default;
-  opacity: .45;
+  opacity: .4;
+  background: none;
 }
-.dsh-sd-batch-confirm:focus-visible,
 .dsh-sd-batch-toggle:focus-visible,
+.dsh-sd-batch-all:focus-visible,
+.dsh-sd-batch-pin:focus-visible,
+.dsh-sd-batch-confirm:focus-visible,
 .dsh-sd-batch-cancel:focus-visible {
-  outline: 1px solid var(--dsw-alias-brand-primary);
-  outline-offset: 1px;
+  outline: var(--dsw-focus-ring-width, 1px) solid
+    var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: -2px;
 }
 
 /* v65：进度提示的兜底样式。正常路径走官方输入框 notice（内置组件），
@@ -871,7 +881,8 @@ window.__ModuleLoader__.load({
 
     // ── 批量删除（v66）─────────────────────────────────────────────────
     //
-    // 入口：侧栏底部动作区（sidebar.footer.action）的图标按钮 → 进入批量模式。
+    // 入口：侧栏「工作区」标题行右侧的图标按钮（与搜索/视图选项/添加工作区并排，
+    // v67 起从底部动作区挪上来）→ 进入批量模式。
     // 模式内：会话行首出现复选框，**点整行即 toggle**（capture 阶段拦截，
     // 不让它去打开会话）；底部动作区变成「已选 N / 删除 N / 取消」。
     // 确认走插件自绘对话框（禁用原生 confirm），执行时逐个复用已验证的
@@ -961,59 +972,173 @@ window.__ModuleLoader__.load({
       seSetBatch({ selected: allSelected ? new Set() : new Set(ids) })
     }
 
-    /** 侧栏底部动作区：普通态=进入批量；批量态=全选 + 删除 N + 取消 */
-    function SidebarBatchAction(props) {
-      const [, setTick] = React.useState(0)
-      const toggleRef = React.useRef(null)
-      React.useEffect(() => {
-        const sync = () => setTick((n) => n + 1)
-        seBatchListeners.add(sync)
-        return () => { seBatchListeners.delete(sync) }
-      }, [])
-      React.useEffect(() => {
-        const button = toggleRef.current
-        if (!button) return undefined
-        return attachTooltip(button, () => '批量删除会话')
-      }, [seBatch.active])
+    /** 当前置顶集合（Host 侧的 pinnedSessionIds，随快照推送） */
+    function pinnedSet() {
+      try {
+        const snapshot = pluginServices?.workspaces?.list?.getSnapshot?.()
+        return new Set(snapshot?.pinnedSessionIds ?? [])
+      } catch {
+        return new Set()
+      }
+    }
 
-      if (!seBatch.active) {
-        return h('button', {
-          ref: toggleRef,
-          type: 'button',
-          className: 'dsh-sd-batch-toggle',
-          'aria-label': '批量删除会话',
-          'aria-pressed': 'false',
-          onClick: (ev) => { ev.preventDefault(); ev.stopPropagation(); seBatchEnter() },
-          dangerouslySetInnerHTML: { __html: SE_BATCH_SVG },
+    /**
+     * 批量置顶 / 取消置顶（v68）。
+     * 官方 `workspaces` 服务有 pinSession / unpinSession（一次一个，返回完整
+     * pinnedSessionIds），置顶顺序是"最近置顶的在前"，所以置顶时**反序**调用，
+     * 让选中项的视觉顺序保持不变。
+     */
+    async function batchTogglePin() {
+      const ids = [...seBatch.selected]
+      if (ids.length === 0) return
+      const svc = pluginServices
+      const pinned = pinnedSet()
+      const allPinned = ids.every((id) => pinned.has(id))
+      const method = allPinned ? 'unpinSession' : 'pinSession'
+      if (typeof svc?.workspaces?.[method] !== 'function') {
+        seNoticeTransient('当前 DSH 版本不支持置顶接口')
+        return
+      }
+      seSetProgress(allPinned ? `正在取消置顶 ${ids.length} 个会话…` : `正在置顶 ${ids.length} 个会话…`)
+      const ordered = allPinned ? ids : [...ids].reverse()
+      const failures = []
+      let ok = 0
+      for (const id of ordered) {
+        try {
+          await svc.workspaces[method](id)
+          ok += 1
+        } catch (e) {
+          failures.push(`${id}: ${e && e.message ? e.message : e}`)
+        }
+      }
+      seSetProgress(null)
+      seNoticeTransient(allPinned ? `已取消置顶 ${ok} 个会话` : `已置顶 ${ok} 个会话`)
+      if (failures.length > 0) console.warn('[dsh-session-manager] 批量置顶失败项：', failures)
+    }
+
+
+    // ── 标题栏里的批量入口（v67 / v68）──────────────────────────────────
+    //
+    // 入口从侧栏底部挪到「工作区」标题行右侧（用户要求与搜索/视图选项/添加
+    // 工作区并排）。官方在这一行没有 list 插槽，所以走 DOM 注入：
+    //   · 容器：`[class*="_headerActions"]`（官方右侧图标组；有 max-width:60px
+    //     的硬上限，注入前用内联样式放开）
+    //   · 空闲态：一个 16×16 图标按钮（与官方 iconButton 同尺寸）
+    //   · 批量态（v68）：四个 16×16 图标 —— 全选 / 置顶-取消置顶 / 删除 / 取消。
+    //     官方那三个按钮临时隐藏；搜索位只降透明度不参与点击（**不能 display:none**，
+    //     它带着 `flex:1 + margin-left:auto`，是标题左对齐的撑杆，删掉标题会右移）。
+    //
+    // 注意：容器 class 名带构建哈希（`XXXX_headerActions`），所以用子串匹配；
+    // 找不到时退到 `[class*="_sectionHeader"]` 整行，功能不至于消失。
+
+    let batchToggleCleanup = null
+
+    function findBatchHeaderHost() {
+      const actions = document.querySelector('[class*="_headerActions"]')
+      if (actions) return actions
+      // 兜底：整行标题栏，但只在宽态（有搜索位）时用——侧栏收成 rail 时
+      // 不该把批量按钮塞进那条窄栏里
+      const header = document.querySelector('[class*="_sectionHeader"]')
+      if (header && header.querySelector('[class*="_searchSlot"]')) return header
+      return null
+    }
+
+    /** 构建/刷新标题栏里的批量控件 */
+    function syncBatchHeader() {
+      const host = findBatchHeaderHost()
+      let box = document.querySelector('.dsh-sd-header-batch')
+      if (!host) {
+        if (box) box.remove()
+        return
+      }
+      if (!box) {
+        box = document.createElement('div')
+        box.className = 'dsh-sd-header-batch'
+        box.addEventListener('click', (ev) => {
+          const button = ev.target && ev.target.closest ? ev.target.closest('button') : null
+          if (!button || !box.contains(button)) return
+          ev.preventDefault()
+          ev.stopPropagation()
+          if (button.classList.contains('dsh-sd-batch-toggle')) { seBatchEnter(); return }
+          if (button.classList.contains('dsh-sd-batch-all')) { toggleBatchSelectAll(); return }
+          if (button.classList.contains('dsh-sd-batch-pin')) { void batchTogglePin(); return }
+          if (button.classList.contains('dsh-sd-batch-confirm')) { openBatchDeleteConfirm(); return }
+          if (button.classList.contains('dsh-sd-batch-cancel')) { seBatchExit() }
         })
       }
+      if (box.parentElement !== host) host.appendChild(box)
+      // 官方容器默认 max-width:60px，只够两个图标；放开才能放下我们的控件
+      if (host.style.maxWidth !== 'none') host.style.maxWidth = 'none'
+      // 批量态：官方那三个按钮临时隐藏，给我们的图标腾位置
+      for (const child of host.children) {
+        if (child === box) continue
+        const want = seBatch.active ? 'none' : ''
+        if (child.style.display !== want) child.style.display = want
+      }
+      // 搜索位**不能 display:none**：它带 `flex:1 + margin-left:auto`，是标题
+      // 左对齐的撑杆，删掉「工作区」就会右移（v67 的 bug）。改为只做视觉隐藏，
+      // 同时禁掉指针事件，避免多选时误触搜索。
+      const searchSlot = host.parentElement?.querySelector('[class*="_searchSlot"]')
+      if (searchSlot) {
+        const visibility = seBatch.active ? 'hidden' : ''
+        const pointerEvents = seBatch.active ? 'none' : ''
+        if (searchSlot.style.visibility !== visibility) searchSlot.style.visibility = visibility
+        if (searchSlot.style.pointerEvents !== pointerEvents) searchSlot.style.pointerEvents = pointerEvents
+      }
+
       const count = seBatch.selected.size
       const ids = visibleSessionIds()
       const allSelected = ids.length > 0 && ids.every((id) => seBatch.selected.has(id))
-      return h('div', { className: 'dsh-sd-batch-bar' }, [
-        h('button', {
-          key: 'all',
-          type: 'button',
-          className: 'dsh-sd-batch-all',
-          title: allSelected ? '取消全选' : '全选当前可见会话',
-          onClick: (ev) => { ev.preventDefault(); ev.stopPropagation(); toggleBatchSelectAll() },
-        }, allSelected ? '清空' : '全选'),
-        h('button', {
-          key: 'confirm',
-          type: 'button',
-          className: 'dsh-sd-batch-confirm',
-          disabled: count === 0,
-          onClick: (ev) => { ev.preventDefault(); ev.stopPropagation(); openBatchDeleteConfirm() },
-        }, count > 0 ? `删除 ${count}` : '删除'),
-        h('button', {
-          key: 'cancel',
-          type: 'button',
-          className: 'dsh-sd-batch-cancel',
-          'aria-label': '退出批量选择',
-          onClick: (ev) => { ev.preventDefault(); ev.stopPropagation(); seBatchExit() },
-          dangerouslySetInnerHTML: { __html: SE_ICON_FAIL },
-        }),
-      ])
+      const pinned = pinnedSet()
+      const selectedIds = [...seBatch.selected]
+      const allPinned = selectedIds.length > 0 && selectedIds.every((id) => pinned.has(id))
+      const signature = seBatch.active ? `on:${count}:${allSelected}:${allPinned}` : 'off'
+      if (box.dataset.signature === signature) return
+      box.dataset.signature = signature
+      if (batchToggleCleanup) { batchToggleCleanup(); batchToggleCleanup = null }
+      box.textContent = ''
+      const cleanupAll = []
+      const iconButton = (className, label, svg, disabled = false) => {
+        const button = document.createElement('button')
+        button.type = 'button'
+        button.className = className
+        button.setAttribute('aria-label', label)
+        button.innerHTML = svg
+        button.disabled = disabled
+        const detach = attachTooltip(button, () => label)
+        if (detach) cleanupAll.push(detach)
+        return button
+      }
+
+      if (!seBatch.active) {
+        const button = iconButton('dsh-sd-batch-toggle', '批量删除会话', SE_BATCH_SVG)
+        box.appendChild(button)
+        batchToggleCleanup = () => { for (const fn of cleanupAll) fn() }
+        return
+      }
+      const all = iconButton(
+        'dsh-sd-batch-all',
+        allSelected ? '取消全选' : '全选当前可见会话',
+        SE_SELECT_ALL_SVG,
+        ids.length === 0,
+      )
+      // 官方约定：已置顶=实心图钉，未置顶=空心图钉（图标表示**当前状态**，
+      // 动作由 tooltip 说明——与 PinSessionMenuItem 的 icon 选择一致）
+      const pin = iconButton(
+        'dsh-sd-batch-pin',
+        allPinned ? `取消置顶（${count} 个）` : `置顶（${count} 个）`,
+        allPinned ? SE_PIN_FILL_SVG : SE_PIN_OUTLINE_SVG,
+        count === 0,
+      )
+      const confirm = iconButton(
+        'dsh-sd-batch-confirm',
+        count > 0 ? `删除选中的 ${count} 个会话` : '删除选中的会话',
+        SE_TRASH_SVG,
+        count === 0,
+      )
+      const cancel = iconButton('dsh-sd-batch-cancel', '退出批量选择', SE_ICON_FAIL)
+      box.append(all, pin, confirm, cancel)
+      batchToggleCleanup = () => { for (const fn of cleanupAll) fn() }
     }
 
     // ── 深色提示气泡（对齐内置 Tooltip 视觉，替代原生 title）────────────
@@ -2729,6 +2854,8 @@ window.__ModuleLoader__.load({
           syncRollbackRow()
           // v66：批量模式下新出现的会话行也要补复选框
           if (seBatch.active) syncBatchRows()
+          // v67：标题栏被应用重渲染抹掉注入控件时立刻补挂（一次 querySelector）
+          if (!document.querySelector('.dsh-sd-header-batch')) syncBatchHeader()
         })
       })
       observer.observe(document.body, { childList: true, subtree: true })
@@ -2760,10 +2887,16 @@ window.__ModuleLoader__.load({
       }
       document.addEventListener('click', onBatchClickCapture, true)
       document.addEventListener('keydown', onBatchKeyDown, true)
-      // 状态变化 → 立刻刷新行首复选框（React 侧由各组件自己订阅）
-      const syncBatchSubscriber = () => syncBatchRows()
+      // 状态变化 → 立刻刷新行首复选框与标题栏入口
+      const syncBatchSubscriber = () => { syncBatchRows(); syncBatchHeader() }
       seBatchListeners.add(syncBatchSubscriber)
       syncBatchRows()
+      syncBatchHeader()
+      // 标题栏是应用自己渲染的，可能比插件晚挂载/被重渲染：低频兜一次（很轻，
+      // 只有一次 querySelector，找不到就直接返回）
+      const batchHeaderTimer = window.setInterval(() => {
+        if (!document.querySelector('.dsh-sd-header-batch')) syncBatchHeader()
+      }, 1500)
       // v56：页面加载时输入框可能已经挂好（不会再有 DOM 变动触发），主动试一次
       if (pendingSessions.size > 0) {
         window.setTimeout(() => { void restorePendingAttachments() }, 0)
@@ -2778,6 +2911,7 @@ window.__ModuleLoader__.load({
       return () => {
         observer.disconnect()
         window.clearInterval(pendingTimer)
+        window.clearInterval(batchHeaderTimer)
         if (rafId !== 0) window.cancelAnimationFrame(rafId)
         pendingScopes.clear()
         // v66：清理批量模式的全局监听与状态
@@ -2786,6 +2920,20 @@ window.__ModuleLoader__.load({
         seBatchListeners.delete(syncBatchSubscriber)
         if (seBatch.active) seBatchExit()
         document.documentElement.classList.remove('dsh-sd-batch-mode')
+        // v67：移除标题栏里注入的控件，并把被隐藏的官方按钮恢复
+        if (batchToggleCleanup) { batchToggleCleanup(); batchToggleCleanup = null }
+        const injected = document.querySelector('.dsh-sd-header-batch')
+        if (injected) {
+          for (const child of injected.parentElement?.children ?? []) {
+            if (child !== injected) child.style.display = ''
+          }
+          const slot = injected.parentElement?.parentElement?.querySelector('[class*="_searchSlot"]')
+          if (slot) {
+            slot.style.visibility = ''
+            slot.style.pointerEvents = ''
+          }
+          injected.remove()
+        }
       }
     }
 
@@ -2810,12 +2958,8 @@ window.__ModuleLoader__.load({
           id: 'session-delete-menu',
           order: 500,
         }, DeleteSessionMenuItem))
-        // v66：侧栏底部的批量删除入口（普通态切换进入，批量态换成删除/取消）
-        pluginCtx.slots.inject('sidebar.footer.action', () => pluginCtx.slots.register({
-          name: 'sidebar.footer.action',
-          id: 'session-batch-delete',
-          order: 400,
-        }, SidebarBatchAction))
+        // v67：批量删除入口改为注入「工作区」标题行（v66 曾在 sidebar.footer.action，
+        // 应用户要求挪到搜索/视图选项/添加工作区那一行，见 syncBatchHeader）
         // v63：撤销提示改为输入框卡片顶部的一行（DOM 注入，由 scan 批次补挂），
         // 不再占用 shell.overlay。
         // v65：把输入框的官方 notify 桥接出来——回滚/删除期间的"正在…"提示

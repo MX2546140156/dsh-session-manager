@@ -346,7 +346,7 @@ v65: **the rollback waiting indicator now uses a built-in component** (user feed
 - **Clearing**: info-level notices have **no active-clear API** (the `notices` store is only set in `notify` / the state machine's `notice` effect, and nothing ever sets null). Three things were used to work around it: ① notices are **per session**, so after a successful rollback switching to the child session makes the original session's notice invisible anyway; ② the failure path now sends `error` level instead (the official error level goes through a toast and does not render a persistent bar, and it also replaces the leftover info bar); ③ when undoing from the notice row back to the original session, `notifyWhenReady(originalId, '已撤销回滚…')` (rollback undone…) waits for the bridge to switch over and then rewrites the copy, avoiding a leftover 「正在…」 (in progress…)
 - Compatibility: when the bridge is unavailable (`inputActions` not passed or the composer not mounted) it falls back to the self-drawn card automatically, so no functionality is lost
 
-v66 (current): **batch delete in the sidebar** (user request: 「do a batch delete sessions feature for the sidebar」).
+v66: **batch delete in the sidebar** (user request: 「do a batch delete sessions feature for the sidebar」).
 
 - **Entry**: `sidebar.footer.action` (a list slot next to Settings at the sidebar foot) — an icon button that switches between two states: idle = checklist icon («batch delete»), active = `Select all / Delete N / ×`
 - **Why not `sidebar.workspaces.session.row.leading`**: that slot is only rendered when `!row.archived && !row.blank && showStatus === false` (the status dots take the cell otherwise), so a checkbox there would vanish for any session with a live status. Instead the checkbox is **DOM-injected into the same 16px leading cell** (`row.firstElementChild`), which is always present, and the box's opaque background covers the status dots
@@ -358,7 +358,44 @@ v66 (current): **batch delete in the sidebar** (user request: 「do a batch dele
 - **Esc**: exits selection mode, but is ignored while the plugin's own dialog is open (`seDialog !== null`)
 - **Test**: `test/client-smoke.test.mjs` — a Node `vm` sandbox with stubs for `window`/`document`/React loads `client.js` and asserts the top level and factory run clean, `apply`/`inject` come back, the batch registrations exist, and no native `confirm/alert` is used
 
+v67: **the batch-delete entry moved into the section header row** (user request: 「move the batch multi-select button up to the right side of that header, in line with search / sort / add workspace」).
+
+- **Why DOM injection and not a slot**: the header row (the one with 「工作区」 on the left and search / view options / add workspace on the right) declares **no list slot**. `sidebar.workspaces` is a `single` slot already occupied by the app's browser, and `sidebar.workspaces.session.row.leading` is per row. So the control is injected into `[class*="_headerActions"]` (the official right-hand icon group)
+- **Two official constraints found in the CSS**: `_headerActions` has `max-width:60px; overflow:hidden` (exactly enough for the two 16px icon buttons) and its icons are **16×16** with `gap:4px`. So the injection sets `maxWidth:none` inline and sizes our button to 16×16 to match
+- **Selection mode**: the header row hosts `Select all / Delete N / ×`, and the three official controls plus the search slot are hidden with inline `display:none` (restored when leaving the mode) — otherwise the 36px-tall row has no room. This mirrors how mail apps swap the toolbar in selection mode
+- **Host discovery**: `[class*="_headerActions"]` by substring (the class carries a build hash); the fallback is `[class*="_sectionHeader"]`, used only when it contains a `[class*="_searchSlot"]` so the button never appears in the collapsed rail
+- **Re-attach**: React re-renders wipe the injected node, so it is restored from the mutation rAF batch (one `querySelector` per batch) plus a 1.5s low-frequency fallback; the cleanup removes the node and restores every `display` it changed
+- The v66 `sidebar.footer.action` registration and its `SidebarBatchAction` React component were **removed** (the footer is back to the app's own layout)
+- **Test**: `test/client-smoke.test.mjs` now asserts `syncBatchHeader` + the `_headerActions` selector are present instead of the old footer registration
+
+v68: **the selection toolbar became icons, plus batch pin** (user feedback with a screenshot: 「the position of the word 工作区 moved」, plus 「turn select-all and delete into icons, and insert a pin/unpin icon in between」).
+
+- **The 工作区 shift bug**: v67 hid the search slot with `display:none`. That slot carries `flex:1; margin-left:auto` and is what keeps the title pinned to the left — removing it let the title slide right. Fixed by hiding it visually only (`visibility:hidden` + `pointer-events:none`), so it still occupies its flex space as a spacer; the cleanup restores both properties
+- **Icons**: all four controls are now 16×16 icon buttons matching the official `_iconButton` (`width:16px;height:16px`, `var(--dsw-radius-xs)`), with tooltips carrying the count (e.g. 「删除选中的 3 个会话」). Delete is tinted with `--dsw-alias-state-error-primary` to read as destructive; disabled states use `opacity:.35`
+- **Order**: select-all → pin/unpin → delete → cancel
+- **Batch pin**: the `workspaces` client service does expose `pinSession(sessionId)` / `unpinSession(sessionId)` — the Inspect service catalog simply did not list them, so they were verified from `dsh-api-workspace-controller/lib/client.js` (`class WorkspaceController ... super(ctx, "workspaces")`). Each call returns the complete `pinnedSessionIds`
+- **Pin ordering**: the host keeps 「most recently pinned first」, so pinning a selection A,B,C one by one would come out C,B,A. The loop therefore runs **in reverse** so the visual order is preserved
+- **Pin state**: read from `workspaces.list.getSnapshot().pinnedSessionIds` (the same source the browser uses). If every selected session is already pinned the icon flips to pin-off and the action becomes unpin
+- Progress/completion reuse the built-in notice path (`seSetProgress` → `seNoticeTransient`), same as batch delete
+
+v69: **toolbar buttons aligned with the shipped header icons** (user feedback: 「the hover state and the spacing are both missing — align them with those built-in buttons; the pin button should reuse the one from the list」).
+
+- Read the real spec from `WorkspaceBrowser`'s CSS: the header icons are **28×28** hit areas (`radius: --dsw-radius-sm`), a **16px** glyph inside, `color: --dsw-alias-label-secondary`, and `:hover { background: --dsw-alias-interactive-bg-hover }`; `focus-visible` uses `--dsw-focus-ring-*` with `outline-offset: -2px`; the row's own `gap` is **4px**
+- Our buttons previously were 16×16 with only a color change on hover, which is why they looked cramped and flat. They now carry the same width/height/radius/glyph size/hover background/focus ring, and the container keeps the 4px gap (so the pitch matches the neighbours)
+- **Pin artwork**: instead of a hand-drawn pin, the icon is now the exact `IconPinFillRegular` artwork taken from `dsh-client-ui-primitives` (the same glyph the session list uses in `PinnedIndicator`), path data copied verbatim. Both states (pin / unpin) show the same glyph; the tooltip carries the action and the count
+- Delete keeps `--dsw-alias-state-error-primary` as its idle colour so it still reads as destructive
+
+v70 (current): **pin icon states** (user feedback with a screenshot: 「the pinned and unpinned icons are wrong」).
+
+- v69 shipped the same filled pin for both states, so the button never showed whether the selection was already pinned — only the tooltip differed. That was my mistake in reading the requirement 「reuse the one from the list」
+- The official convention is read from `PinSessionMenuItem` (and the row's hover pin action): **`pinned ? IconPinFillRegular : IconPinOutlineRegular`** — the icon reflects the **current state**, and the label/tooltip carries the action
+- Fixed accordingly: the batch pin button now renders `SE_PIN_FILL_SVG` when every selected session is already pinned, `SE_PIN_OUTLINE_SVG` otherwise (both path sets copied verbatim from `IconPinFill` / `IconPinOutline`, so they match the list pixel for pixel); the tooltip still says 「置顶（N 个）」 / 「取消置顶（N 个）」
+- Partial selection (some pinned, some not) shows the outline glyph and pins the rest — same rule the per-session menu applies
+
+
 **Working agreement (specified by the user)**: from now on, after every plugin update the user will **restart DSH NEXT for the acceptance check** — always remind them to restart after changes; for v18/v19 the user explicitly authorized the agent to restart on their behalf.
+
+**Do not commit on your own (stated by the user, 2026-11-29)**: leave every change uncommitted and wait for an explicit "commit" from the user, then fold the whole batch into **one** commit. Do not create intermediate commits, and do not push unless the user asks.
 
 ---
 

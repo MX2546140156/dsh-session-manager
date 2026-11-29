@@ -2,7 +2,7 @@
 
 # Session Manager plugin (dsh-session-manager) installation and configuration
 
-> Applies to: plugin v1.0.17 | DSH (DeepSeek Harness) 0.2.x
+> Applies to: plugin v1.0.21 | DSH (DeepSeek Harness) 0.2.x
 > Package name `dsh-session-manager`, UI display name "会话管理 / Session Manager"
 
 ---
@@ -14,7 +14,7 @@ Fills the **session management** gap that the official DSH lacks:
 | Feature | Location | Notes |
 |---|---|---|
 | Permanently delete session | Sidebar session row 🗑 / "…" menu → Delete session | Really deletes the on-disk data, not an archive |
-| Batch delete | Checklist icon at the sidebar foot (next to Settings) | Selection mode: checkbox per row, click a row to toggle, Select all / Clear, then Delete N; failures don't stop the rest |
+| Batch delete | Checklist icon in the section header (next to search / view options / add workspace) | Selection mode: checkbox per row, click a row to toggle, then the four header icons = select all / pin-unpin / delete / cancel; failures don't stop the rest |
 | Edit & resend ✏️ | User message action row | Edit in place and resend, rolling back both the conversation after it and the file changes |
 | Undo this turn ↺ | User message action row | Truncates the conversation + rolls back files, and puts the original text back into the bottom input box |
 | Delete message 🗑 | User message action row | Truncates the conversation only, **files are left untouched** |

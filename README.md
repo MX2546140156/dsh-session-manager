@@ -4,7 +4,7 @@
 
 The session management plugin for the DSH (DeepSeek Harness) desktop app: **permanently delete sessions, edit & resend, undo rollback**, plus git-style snapshots of the files the AI changes — rolling back a conversation restores the files along with it.
 
-- Current version: **v1.0.17** (internal plugin iteration v66)
+- Current version: **v1.0.21** (internal plugin iteration v70)
 - Target platform: DSH 0.2.x (DeepSeek Harness desktop)
 - No third-party dependencies, no network access, no user configuration
 - For the full version-by-version history and pitfalls, see [`HANDOFF.md`](HANDOFF.md) in the same directory
@@ -19,10 +19,10 @@ The session management plugin for the DSH (DeepSeek Harness) desktop app: **perm
 - The sidebar and archive list refresh immediately, no restart needed
 - When deleting the session **currently open**, a blank session is automatically created in the same project and switched to, so no trace of the deleted content is left in the window
 
-**Batch delete**: click the checklist icon in the sidebar foot (next to Settings) to enter selection mode.
+**Batch delete**: click the checklist icon in the section header row (right side, next to search / view options / add workspace) to enter selection mode.
 
 - Every session row gets a checkbox at its leading edge; **click the row itself to toggle it** (the row does not open while in selection mode)
-- **Select all** / **Clear** acts on the rows currently on screen; `Esc` (or **×**) leaves selection mode
+- While in selection mode that row becomes four icons: **select all / pin-unpin / delete / cancel** (hover for tooltips, which also carry the count); **select all** acts on the rows currently on screen, the middle icon pins or unpins every selected session, and `Esc` (or the last icon) leaves selection mode
 - **Delete N** → a confirm dialog lists the titles to be deleted → they are deleted one by one
 - A failed delete **does not stop the rest**: the summary at the end reports how many succeeded, and lists up to 5 failure reasons
 - If the selection includes the **currently open** session it behaves like single delete: a blank session is created in the same project and switched to
@@ -187,6 +187,10 @@ For complete instructions on installation, configuration, and troubleshooting, s
 | v64 | Adjusted this row's left/right padding: 14px on the left (aligned with the official body text's left edge), 12px on the right; the divider is inset and no longer flush with the edge |
 | v65 | The wait notice during rollback/deletion now uses the **built-in notice** (`inputActions.notify`, the official composer notice bar); removed the hand-drawn spinner overlay |
 | v66 | **Batch delete** in the sidebar: a checklist button in the sidebar foot turns on selection mode (a checkbox per row, click a row to toggle, select all/clear), then one confirm dialog deletes them one by one with a per-item failure summary |
+| v67 | Batch-delete entry moved from the sidebar foot into the **section header row** (next to search / view options / add workspace); in selection mode that row hosts `Select all / Delete N / ×` |
+| v68 | Selection toolbar became **icons** (select all / pin / delete / cancel) and gained **batch pin & unpin**; fixed the「工作区」title sliding right in selection mode (the hidden search slot was the flex spacer that kept it left) |
+| v69 | Selection-toolbar buttons now match the shipped header icons exactly (28×28 hit area, `radius-sm`, 16px glyph, hover background, focus ring, 4px gap); the pin button reuses the list's `IconPinFill` artwork |
+| v70 | The pin button follows the official state convention — **filled = pinned, outline = not pinned** (same pair of glyphs `PinSessionMenuItem` uses), so the two states are now distinguishable |
 
 ---
 
