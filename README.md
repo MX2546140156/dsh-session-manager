@@ -227,6 +227,7 @@ dsh-session-manager/
 ├── HANDOFF.md         Version-by-version development log and pitfalls (the most detailed)
 ├── HANDOFF.zh-CN.md   Chinese version
 ├── test/              Endpoint tests + runner (`npm test`)
+├── LICENSE            MIT license
 ├── .gitignore
 └── .gitattributes     Unified LF, to keep Windows line endings from polluting diffs
 ```
@@ -239,3 +240,9 @@ dsh-session-manager/
 2. Text localization: the host's `ctx.locale` service can register entries and follow the UI language.
 3. File tracking for terminal commands: turn-level working-directory snapshots (expensive, needs a tradeoff).
 4. Batch deletion: a multi-select dialog with a list in `shell.overlay`.
+
+---
+
+## X. License
+
+[MIT](LICENSE) © 2026 MX2546140156

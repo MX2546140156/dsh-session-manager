@@ -227,6 +227,7 @@ dsh-session-manager/
 ├── HANDOFF.md         逐版本开发记录与踩坑（最详细）
 ├── HANDOFF.zh-CN.md   中文版
 ├── test/              端点测试与执行入口（`npm test`）
+├── LICENSE            MIT 许可
 ├── .gitignore
 └── .gitattributes     统一 LF，避免 Windows 换行符污染 diff
 ```
@@ -239,3 +240,9 @@ dsh-session-manager/
 2. 文案本地化：宿主 `ctx.locale` 服务可注册词条，跟随界面语言。
 3. 终端命令的文件跟踪：回合级工作目录快照（成本高，需权衡）。
 4. 批量删除：`shell.overlay` 里做带列表的多选对话框。
+
+---
+
+## 十、许可
+
+[MIT](LICENSE) © 2026 MX2546140156

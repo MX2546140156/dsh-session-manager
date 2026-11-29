@@ -20,6 +20,7 @@
     "cordis.patch.yml",
     "icon.svg",
     "locale/*.json",
+    "LICENSE",
     "README.md",
     "README.zh-CN.md",
     "INSTALL.md",
