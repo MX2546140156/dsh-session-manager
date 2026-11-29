@@ -4,7 +4,7 @@
 
 DSH（DeepSeek Harness）桌面版的会话管理插件：**永久删除会话、编辑重发、撤销回滚**，并给 AI 改过的文件建立 git 式快照——回滚对话时文件一并还原。
 
-- 当前版本：**v1.0.16**（插件内部迭代号 v65）
+- 当前版本：**v1.0.17**（插件内部迭代号 v66）
 - 目标平台：DSH 0.2.x（DeepSeek Harness 桌面版）
 - 无第三方依赖、不联网、无用户配置项
 - 逐版本的完整来龙去脉与踩坑记录见同目录 [`HANDOFF.zh-CN.md`](HANDOFF.zh-CN.md)
@@ -18,6 +18,14 @@ DSH（DeepSeek Harness）桌面版的会话管理插件：**永久删除会话�
 - 侧栏会话行悬停 → 点 **🗑** → 确认后永久删除（磁盘数据、登记、快照一并清除）
 - 侧栏与归档列表即时刷新，无需重启
 - 删除**当前正打开**的会话时，会自动在同一个项目里新建一个空白会话并切换过去，窗口不残留已删内容
+
+**批量删除**：点侧栏底部（设置项旁边）的清单图标进入多选模式。
+
+- 每个会话行首出现复选框，**点整行即可勾选/取消**（多选模式下点行不会打开会话）
+- **全选** / **清空** 针对当前屏幕上显示的行；`Esc`（或 **×**）退出多选
+- **删除 N** → 确认框列出将删除的标题 → 逐个删除
+- 某个删除失败**不中断**其余：结束时的汇总会给出成功数，并列出最多 5 条失败原因
+- 若选中项包含**当前打开的会话**，行为与单条删除一致：在同一项目里新建空白会话并切过去
 
 ### 2. 编辑重发（✏️）
 
@@ -85,7 +93,7 @@ DSH（DeepSeek Harness）桌面版的会话管理插件：**永久删除会话�
 │   · 启动后只读巡检 stray 会话（写日志，不动数据）
 │
 └─ 客户端 client.js（ModuleLoader 模块，inject: slots/sessions/uiWorkspace/workspaces/fileUpload）
-    · 插槽：sidebar.workspaces.session.row.action / …menu.item / shell.overlay ×2
+    · 插槽：sidebar.workspaces.session.row.action / …menu.item / sidebar.footer.action / conversation.input.overlay / shell.overlay ×2
     · DOM 注入：用户消息操作行按钮（MutationObserver 增量补挂）
     · 内联编辑框 / 确认弹窗 / 进度提示 / 深色 tooltip（全部自绘，不导 Harness 包）
 ```
@@ -178,6 +186,7 @@ DSH（DeepSeek Harness）桌面版的会话管理插件：**永久删除会话�
 | v63 | 撤销提示改为**输入框卡片顶部一行**（对齐官方计划/工具列表行的视觉），不再用浮在聊天区上方的白色卡片，避免遮挡内容 |
 | v64 | 调整这一行的左右留白：左 14px（对齐官方正文左边界）、右 12px，分隔线内缩不再贴边 |
 | v65 | 回滚/删除期间的等待提示改用**内置 notice**（`inputActions.notify`，官方输入框提示条），移除自绘转圈浮层 |
+| v66 | 侧栏**批量删除**：底部清单图标进入多选（行首复选框、点整行勾选、全选/清空），确认框列标题后逐个删除并汇总失败项 |
 
 ---
 
@@ -188,6 +197,7 @@ DSH（DeepSeek Harness）桌面版的会话管理插件：**永久删除会话�
   - `test/rollback-pending.test.mjs` —— 待确认撤销的登记/列表/撤销/清理（14 条断言）：撤销后文件回到回滚前；重复撤销 404；非法 id 400
   - `test/undo-rollback.test.mjs` —— 回滚后再撤销（14 条断言）：记录回滚前现场、blob 在回滚后仍保留、AI 新建的文件回滚时删除/撤销时恢复、只保留最近一次记录
   - `test/snapshot-limit.test.mjs` —— 源文件快照不设大小上限（9 条断言）：10MB 文件照样快照、blob 内容与 sha256 文件名一致、无 `.tmp-` 残留、无告警
+- `test/client-smoke.test.mjs` —— 客户端模块无浏览器构建冒烟（12 条断言）：顶层与工厂函数无异常、返回 apply/inject、批量删除的注册代码在位、未使用原生 confirm/alert
 - **破坏性测试一律用副本 DSH_HOME**（`fs.cpSync` 复制 `sessions/` + `storages/` 后 `process.env.DSH_HOME=tmp`），绝不碰真实会话。
 - **日志**：宿主 `~/.dsh/logs/desktop-next.log`（及按日 `.jsonl`），插件行都带 `[dsh-session-manager]` 前缀；客户端埋点只写浏览器 Console（`reportPerf` 输出各步耗时），不落盘。
 
@@ -239,7 +249,6 @@ dsh-session-manager/
 1. **文件版本浏览器**：列出某文件的全部备份版本（时间/轮次/预览），手动挑版恢复——数据已齐（manifest + blobs），缺的只是界面。
 2. 文案本地化：宿主 `ctx.locale` 服务可注册词条，跟随界面语言。
 3. 终端命令的文件跟踪：回合级工作目录快照（成本高，需权衡）。
-4. 批量删除：`shell.overlay` 里做带列表的多选对话框。
 
 ---
 

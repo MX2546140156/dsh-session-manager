@@ -40,6 +40,19 @@ const SE_ICON_FAIL = `<svg viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.
 <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
 </svg>`
 
+// v66：批量选择（清单 + 勾）
+const SE_BATCH_SVG = `<svg viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+<path d="M6 4.2h7M6 8h7M6 11.8h7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+<path d="M2.1 3.9l.85.85 1.55-1.7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M2.1 7.7l.85.85 1.55-1.7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="3.3" cy="11.8" r="1.05" fill="currentColor"/>
+</svg>`
+
+// v66：行首复选框里的勾
+const SE_CHECK_MARK_SVG = `<svg viewBox="0 0 12 12" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+<path d="M2.2 6.3l2.4 2.4 5.1-5.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>`
+
 const SE_PENCIL_SVG = `<svg viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
 <path d="M11.2 2.6a1.5 1.5 0 0 1 2.1 2.1L6.2 11.8l-2.9.9.9-2.9 7-7.2z" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M10.1 3.7l2.1 2.1" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
@@ -162,6 +175,117 @@ const SE_CSS = `
   outline: 1px solid var(--dsw-alias-link);
   outline-offset: 1px;
   border-radius: 2px;
+}
+
+/* ── v66：侧栏批量删除 ──────────────────────────────────────────────────
+   进入批量模式后：每个会话行首出现复选框（放进官方行首 16px 的状态格，
+   不改变行结构），点击整行即切换选择；底部动作区换成"删除 N / 取消"。 */
+
+/* 行首复选框：15px 方格，盖住原来的状态点（不透明底色），选中填主题色 */
+.dsh-sd-row-check {
+  pointer-events: none;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 4px;
+  border: 1.5px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-specific-sidebar-fill, var(--dsw-alias-bg-base));
+  transition: background-color .12s, border-color .12s;
+}
+.dsh-sd-row-check[data-checked="true"] {
+  background: var(--dsw-alias-brand-primary);
+  border-color: var(--dsw-alias-brand-primary);
+}
+.dsh-sd-row-check svg {
+  width: 9px;
+  height: 9px;
+  display: block;
+  color: #fff;
+  opacity: 0;
+}
+.dsh-sd-row-check[data-checked="true"] svg { opacity: 1; }
+
+/* 批量模式：整行可点；选中行高亮 */
+.dsh-sd-batch-mode [data-row-key^="session:"] { cursor: pointer; }
+.dsh-sd-batch-mode [data-row-key^="session:"][data-batch-selected="true"] {
+  background: var(--dsw-alias-interactive-bg-hover);
+  border-radius: var(--dsw-radius-md, 8px);
+}
+
+/* 底部动作区：普通态是一个图标按钮，批量态换成"已选 N / 删除 / 取消" */
+.dsh-sd-batch-toggle,
+.dsh-sd-batch-cancel {
+  appearance: none;
+  border: none;
+  background: none;
+  cursor: pointer;
+  color: var(--dsw-alias-label-tertiary);
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 6px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.dsh-sd-batch-toggle:hover,
+.dsh-sd-batch-cancel:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+.dsh-sd-batch-toggle svg,
+.dsh-sd-batch-cancel svg { width: 16px; height: 16px; display: block; }
+.dsh-sd-batch-toggle[data-active="true"] {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+.dsh-sd-batch-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.dsh-sd-batch-all {
+  appearance: none;
+  border: none;
+  background: none;
+  cursor: pointer;
+  padding: 0 2px;
+  height: 24px;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 12px;
+  line-height: 24px;
+  white-space: nowrap;
+}
+.dsh-sd-batch-all:hover { color: var(--dsw-alias-label-primary); }
+.dsh-sd-batch-confirm {
+  appearance: none;
+  border: none;
+  cursor: pointer;
+  padding: 0 8px;
+  height: 24px;
+  border-radius: 6px;
+  background: var(--dsw-alias-state-error-primary);
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  line-height: 24px;
+  white-space: nowrap;
+}
+.dsh-sd-batch-confirm:disabled {
+  cursor: default;
+  opacity: .45;
+}
+.dsh-sd-batch-confirm:focus-visible,
+.dsh-sd-batch-toggle:focus-visible,
+.dsh-sd-batch-cancel:focus-visible {
+  outline: 1px solid var(--dsw-alias-brand-primary);
+  outline-offset: 1px;
 }
 
 /* v65：进度提示的兜底样式。正常路径走官方输入框 notice（内置组件），
@@ -596,11 +720,16 @@ const seProgressListeners = new Set()
 /** 内置 notice 的可用性（桥接组件挂载后才有 notify） */
 const seNotice = { notify: null, sessionId: null }
 
-/** 用 error 级覆盖当前提示条并附上原因（error 级官方走 toast、不渲染常驻条） */
-function seNoticeError(text) {
+/**
+ * 用 error 级发一条**短暂**提示：官方对 error 级只弹 Toast（自动消失），
+ * 同时把残留的 info 常驻条替换掉——这是目前唯一能"清掉"提示条的办法。
+ */
+function seNoticeTransient(text) {
   if (seNotice.notify === null) return
   try { seNotice.notify('error', text) } catch { /* 忽略 */ }
 }
+
+const seNoticeError = seNoticeTransient
 
 function seSetProgress(next) {
   seProgress = next
@@ -613,6 +742,36 @@ function seSetProgress(next) {
   for (const fn of [...seProgressListeners]) {
     try { fn() } catch { /* 隔离单个订阅者异常 */ }
   }
+}
+
+// ── 批量删除状态（v66，模块级，供侧栏底部按钮与行首复选框共用）────────────
+// 只在内存里（刷新即退出批量模式），不持久化：避免下次启动时残留"幽灵选择"。
+const seBatch = { active: false, selected: new Set() }
+const seBatchListeners = new Set()
+
+function seSetBatch(next) {
+  if (typeof next.active === 'boolean') seBatch.active = next.active
+  if (next.selected instanceof Set) seBatch.selected = next.selected
+  if (!seBatch.active) seBatch.selected = new Set()
+  for (const fn of [...seBatchListeners]) {
+    try { fn() } catch { /* 隔离单个订阅者异常 */ }
+  }
+}
+
+function seBatchToggle(sessionId) {
+  if (!sessionId) return
+  const next = new Set(seBatch.selected)
+  if (next.has(sessionId)) next.delete(sessionId)
+  else next.add(sessionId)
+  seSetBatch({ selected: next })
+}
+
+function seBatchEnter() {
+  seSetBatch({ active: true, selected: new Set() })
+}
+
+function seBatchExit() {
+  seSetBatch({ active: false })
 }
 
 window.__ModuleLoader__.load({
@@ -708,6 +867,153 @@ window.__ModuleLoader__.load({
           }
         },
       })
+    }
+
+    // ── 批量删除（v66）─────────────────────────────────────────────────
+    //
+    // 入口：侧栏底部动作区（sidebar.footer.action）的图标按钮 → 进入批量模式。
+    // 模式内：会话行首出现复选框，**点整行即 toggle**（capture 阶段拦截，
+    // 不让它去打开会话）；底部动作区变成「已选 N / 删除 N / 取消」。
+    // 确认走插件自绘对话框（禁用原生 confirm），执行时逐个复用已验证的
+    // /api/session-delete（含"删目录失败则中止、不制造 stray"的保护）。
+
+    /** 从会话列表快照取标题用于确认框（拿不到就退回 id 末尾） */
+    function batchTitles(ids) {
+      const out = []
+      try {
+        const snapshot = pluginServices?.sessions?.list?.getSnapshot?.()
+        const byId = snapshot?.byId ?? {}
+        for (const id of ids) {
+          const row = byId[id]
+          const title = String(row?.displayTitle ?? row?.title ?? '').trim()
+          out.push(title || `会话 ${String(id).slice(-6)}`)
+        }
+      } catch {
+        for (const id of ids) out.push(`会话 ${String(id).slice(-6)}`)
+      }
+      return out
+    }
+
+    /** 确认框：列出将删除的会话（最多 6 条，其余折叠成"等 N 个"） */
+    function openBatchDeleteConfirm() {
+      const ids = [...seBatch.selected]
+      if (ids.length === 0) return
+      const titles = batchTitles(ids)
+      const shown = titles.slice(0, 6).map((t) => `· ${t}`).join('\n')
+      const more = titles.length > 6 ? `\n… 等 ${titles.length} 个` : ''
+      seSetDialog({
+        title: `删除 ${ids.length} 个会话`,
+        description: `确认删除以下 ${ids.length} 个会话吗？\n会话数据将被永久删除，不可恢复。\n\n${shown}${more}`,
+        confirmLabel: `删除 ${ids.length} 个`,
+        onConfirm: () => { void runBatchDelete(ids) },
+      })
+    }
+
+    /** 逐个删除；失败不中断（继续删其余），最后汇总 */
+    async function runBatchDelete(ids) {
+      const failures = []
+      let done = 0
+      for (let i = 0; i < ids.length; i += 1) {
+        seSetProgress(`正在删除 ${i + 1}/${ids.length}…`)
+        try {
+          await deleteSessionViaApi(ids[i])
+          done += 1
+        } catch (e) {
+          failures.push({ id: ids[i], message: String(e && e.message ? e.message : e) })
+        }
+      }
+      seSetProgress(null)
+      seBatchExit()
+      // v65：错误/完成用 error 级发——官方只弹一次性 Toast，
+      // 同时把进度期间的 info 常驻条替换掉，不会留下"正在删除 9/9…"。
+      if (failures.length === 0) {
+        seNoticeTransient(`已删除 ${done} 个会话`)
+        console.info(`[dsh-session-manager] 批量删除完成：${done} 个`)
+        return
+      }
+      const detail = failures.slice(0, 5).map((f) => `· ${f.message}`).join('\n')
+      seNoticeTransient(`删除完成：成功 ${done} 个，失败 ${failures.length} 个`)
+      seSetDialog({
+        title: '部分会话删除失败',
+        description: `成功 ${done} 个，失败 ${failures.length} 个。\n失败原因（最多显示 5 条）：\n\n${detail}`,
+        confirmLabel: '知道了',
+        hideCancel: true,
+      })
+      console.warn('[dsh-session-manager] 批量删除有失败项：', failures)
+    }
+
+    /** 侧栏当前渲染出来的会话 id（顺序即可见顺序） */
+    function visibleSessionIds() {
+      const out = []
+      const rows = document.querySelectorAll('[data-row-key^="session:"]')
+      for (const row of rows) {
+        const id = String(row.getAttribute('data-row-key') ?? '').slice('session:'.length)
+        if (id) out.push(id)
+      }
+      return out
+    }
+
+    /** 全选 / 清空（按当前可见行） */
+    function toggleBatchSelectAll() {
+      const ids = visibleSessionIds()
+      if (ids.length === 0) return
+      const allSelected = ids.every((id) => seBatch.selected.has(id))
+      seSetBatch({ selected: allSelected ? new Set() : new Set(ids) })
+    }
+
+    /** 侧栏底部动作区：普通态=进入批量；批量态=全选 + 删除 N + 取消 */
+    function SidebarBatchAction(props) {
+      const [, setTick] = React.useState(0)
+      const toggleRef = React.useRef(null)
+      React.useEffect(() => {
+        const sync = () => setTick((n) => n + 1)
+        seBatchListeners.add(sync)
+        return () => { seBatchListeners.delete(sync) }
+      }, [])
+      React.useEffect(() => {
+        const button = toggleRef.current
+        if (!button) return undefined
+        return attachTooltip(button, () => '批量删除会话')
+      }, [seBatch.active])
+
+      if (!seBatch.active) {
+        return h('button', {
+          ref: toggleRef,
+          type: 'button',
+          className: 'dsh-sd-batch-toggle',
+          'aria-label': '批量删除会话',
+          'aria-pressed': 'false',
+          onClick: (ev) => { ev.preventDefault(); ev.stopPropagation(); seBatchEnter() },
+          dangerouslySetInnerHTML: { __html: SE_BATCH_SVG },
+        })
+      }
+      const count = seBatch.selected.size
+      const ids = visibleSessionIds()
+      const allSelected = ids.length > 0 && ids.every((id) => seBatch.selected.has(id))
+      return h('div', { className: 'dsh-sd-batch-bar' }, [
+        h('button', {
+          key: 'all',
+          type: 'button',
+          className: 'dsh-sd-batch-all',
+          title: allSelected ? '取消全选' : '全选当前可见会话',
+          onClick: (ev) => { ev.preventDefault(); ev.stopPropagation(); toggleBatchSelectAll() },
+        }, allSelected ? '清空' : '全选'),
+        h('button', {
+          key: 'confirm',
+          type: 'button',
+          className: 'dsh-sd-batch-confirm',
+          disabled: count === 0,
+          onClick: (ev) => { ev.preventDefault(); ev.stopPropagation(); openBatchDeleteConfirm() },
+        }, count > 0 ? `删除 ${count}` : '删除'),
+        h('button', {
+          key: 'cancel',
+          type: 'button',
+          className: 'dsh-sd-batch-cancel',
+          'aria-label': '退出批量选择',
+          onClick: (ev) => { ev.preventDefault(); ev.stopPropagation(); seBatchExit() },
+          dangerouslySetInnerHTML: { __html: SE_ICON_FAIL },
+        }),
+      ])
     }
 
     // ── 深色提示气泡（对齐内置 Tooltip 视觉，替代原生 title）────────────
@@ -2343,6 +2649,43 @@ window.__ModuleLoader__.load({
         }
       }
 
+      // v66：批量模式的行首复选框。
+      //
+      // 复选框塞进官方的**行首 16px 状态格**（行元素的第一个 span），
+      // 布局完全不变；批量模式下用 CSS 把该格里原有的状态点淡出。
+      // 复选框自身 pointer-events:none——点击一律由行级 capture 监听器处理，
+      // 避免"点框"和"点行"两条路径重复切换。
+      const syncBatchRows = (root = document) => {
+        const on = seBatch.active
+        document.documentElement.classList.toggle('dsh-sd-batch-mode', on)
+        const rows = root.querySelectorAll('[data-row-key^="session:"]')
+        for (const row of rows) {
+          const key = row.getAttribute('data-row-key') ?? ''
+          const id = key.slice('session:'.length)
+          if (!id) continue
+          if (!on) {
+            row.removeAttribute('data-batch-selected')
+            const stale = row.querySelector('.dsh-sd-row-check')
+            if (stale) stale.remove()
+            continue
+          }
+          const selected = seBatch.selected.has(id)
+          if (selected) row.setAttribute('data-batch-selected', 'true')
+          else row.removeAttribute('data-batch-selected')
+          const cell = row.firstElementChild
+          if (!cell) continue
+          let box = cell.querySelector('.dsh-sd-row-check')
+          if (!box) {
+            box = document.createElement('span')
+            box.className = 'dsh-sd-row-check'
+            box.setAttribute('aria-hidden', 'true')
+            box.innerHTML = SE_CHECK_MARK_SVG
+            cell.appendChild(box)
+          }
+          box.dataset.checked = selected ? 'true' : 'false'
+        }
+      }
+
       // React 重渲染会抹掉注入节点；观察 DOM 变化自动补挂。
       //
       // v54：三处收紧，避免长对话下反复全量扫描主线程：
@@ -2361,6 +2704,7 @@ window.__ModuleLoader__.load({
             if (node.nodeType !== 1) continue
             // 我们自己的按钮插入会再次触发 observer，跳过以免自激
             if (node.classList?.contains('dsh-sd-mactions')) continue
+            if (node.classList?.contains('dsh-sd-row-check')) continue
             pendingScopes.add(node)
           }
         }
@@ -2383,11 +2727,43 @@ window.__ModuleLoader__.load({
           if (pendingSessions.size > 0) void restorePendingAttachments()
           // v63：撤销提示行被 React 重渲染抹掉、或切换了会话 → 重新贴合当前会话
           syncRollbackRow()
+          // v66：批量模式下新出现的会话行也要补复选框
+          if (seBatch.active) syncBatchRows()
         })
       })
       observer.observe(document.body, { childList: true, subtree: true })
       scan()
       if (SE_HIDE_UNGROUPED) hideUngroupedGroups()
+
+      // v66：批量模式的两条全局监听
+      //   ① click 的 capture 阶段拦截会话行点击 → 切换选择，而不是打开会话；
+      //   ② Esc 退出批量模式（与官方弹层一致的习惯）。
+      const onBatchClickCapture = (ev) => {
+        if (!seBatch.active) return
+        const target = ev.target
+        if (!target || typeof target.closest !== 'function') return
+        const row = target.closest('[data-row-key^="session:"]')
+        if (!row) return
+        const id = String(row.getAttribute('data-row-key') ?? '').slice('session:'.length)
+        if (!id) return
+        ev.preventDefault()
+        ev.stopPropagation()
+        seBatchToggle(id)
+      }
+      const onBatchKeyDown = (ev) => {
+        if (!seBatch.active || ev.key !== 'Escape') return
+        // 对话框自己处理 Esc；只在没有对话框时退出批量模式
+        if (seDialog !== null) return
+        ev.preventDefault()
+        ev.stopPropagation()
+        seBatchExit()
+      }
+      document.addEventListener('click', onBatchClickCapture, true)
+      document.addEventListener('keydown', onBatchKeyDown, true)
+      // 状态变化 → 立刻刷新行首复选框（React 侧由各组件自己订阅）
+      const syncBatchSubscriber = () => syncBatchRows()
+      seBatchListeners.add(syncBatchSubscriber)
+      syncBatchRows()
       // v56：页面加载时输入框可能已经挂好（不会再有 DOM 变动触发），主动试一次
       if (pendingSessions.size > 0) {
         window.setTimeout(() => { void restorePendingAttachments() }, 0)
@@ -2404,6 +2780,12 @@ window.__ModuleLoader__.load({
         window.clearInterval(pendingTimer)
         if (rafId !== 0) window.cancelAnimationFrame(rafId)
         pendingScopes.clear()
+        // v66：清理批量模式的全局监听与状态
+        document.removeEventListener('click', onBatchClickCapture, true)
+        document.removeEventListener('keydown', onBatchKeyDown, true)
+        seBatchListeners.delete(syncBatchSubscriber)
+        if (seBatch.active) seBatchExit()
+        document.documentElement.classList.remove('dsh-sd-batch-mode')
       }
     }
 
@@ -2428,6 +2810,12 @@ window.__ModuleLoader__.load({
           id: 'session-delete-menu',
           order: 500,
         }, DeleteSessionMenuItem))
+        // v66：侧栏底部的批量删除入口（普通态切换进入，批量态换成删除/取消）
+        pluginCtx.slots.inject('sidebar.footer.action', () => pluginCtx.slots.register({
+          name: 'sidebar.footer.action',
+          id: 'session-batch-delete',
+          order: 400,
+        }, SidebarBatchAction))
         // v63：撤销提示改为输入框卡片顶部的一行（DOM 注入，由 scan 批次补挂），
         // 不再占用 shell.overlay。
         // v65：把输入框的官方 notify 桥接出来——回滚/删除期间的"正在…"提示

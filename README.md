@@ -4,7 +4,7 @@
 
 The session management plugin for the DSH (DeepSeek Harness) desktop app: **permanently delete sessions, edit & resend, undo rollback**, plus git-style snapshots of the files the AI changes — rolling back a conversation restores the files along with it.
 
-- Current version: **v1.0.16** (internal plugin iteration v65)
+- Current version: **v1.0.17** (internal plugin iteration v66)
 - Target platform: DSH 0.2.x (DeepSeek Harness desktop)
 - No third-party dependencies, no network access, no user configuration
 - For the full version-by-version history and pitfalls, see [`HANDOFF.md`](HANDOFF.md) in the same directory
@@ -18,6 +18,14 @@ The session management plugin for the DSH (DeepSeek Harness) desktop app: **perm
 - Hover a session row in the sidebar → click **🗑** → after confirming, the session is permanently deleted (disk data, registration, and snapshots are all cleared)
 - The sidebar and archive list refresh immediately, no restart needed
 - When deleting the session **currently open**, a blank session is automatically created in the same project and switched to, so no trace of the deleted content is left in the window
+
+**Batch delete**: click the checklist icon in the sidebar foot (next to Settings) to enter selection mode.
+
+- Every session row gets a checkbox at its leading edge; **click the row itself to toggle it** (the row does not open while in selection mode)
+- **Select all** / **Clear** acts on the rows currently on screen; `Esc` (or **×**) leaves selection mode
+- **Delete N** → a confirm dialog lists the titles to be deleted → they are deleted one by one
+- A failed delete **does not stop the rest**: the summary at the end reports how many succeeded, and lists up to 5 failure reasons
+- If the selection includes the **currently open** session it behaves like single delete: a blank session is created in the same project and switched to
 
 ### 2. Edit & resend (✏️)
 
@@ -85,7 +93,7 @@ For complete instructions on installation, configuration, and troubleshooting, s
 │   · After startup, read-only inspection of stray sessions (writes logs, does not touch data)
 │
 └─ Client client.js (ModuleLoader module, inject: slots/sessions/uiWorkspace/workspaces/fileUpload)
-    · Slots: sidebar.workspaces.session.row.action / …menu.item / shell.overlay ×2
+    · Slots: sidebar.workspaces.session.row.action / …menu.item / sidebar.footer.action / conversation.input.overlay / shell.overlay ×2
     · DOM injection: user message action row buttons (incremental attach via MutationObserver)
     · Inline editor / confirm dialog / progress notice / dark tooltip (all hand-drawn, no Harness package imports)
 ```
@@ -178,6 +186,7 @@ For complete instructions on installation, configuration, and troubleshooting, s
 | v63 | The undo notice changed to **one row at the top of the input card** (matching the visual of the official plan/tool list rows), instead of a white card floating above the chat area that covered content |
 | v64 | Adjusted this row's left/right padding: 14px on the left (aligned with the official body text's left edge), 12px on the right; the divider is inset and no longer flush with the edge |
 | v65 | The wait notice during rollback/deletion now uses the **built-in notice** (`inputActions.notify`, the official composer notice bar); removed the hand-drawn spinner overlay |
+| v66 | **Batch delete** in the sidebar: a checklist button in the sidebar foot turns on selection mode (a checkbox per row, click a row to toggle, select all/clear), then one confirm dialog deletes them one by one with a per-item failure summary |
 
 ---
 
@@ -188,6 +197,7 @@ For complete instructions on installation, configuration, and troubleshooting, s
   - `test/rollback-pending.test.mjs` — the pending-undo registry (14 assertions): begin / list / undo (files go back to their pre-rollback content) / duplicate undo → 404 / clear / invalid ids
   - `test/undo-rollback.test.mjs` — rollback then undo (14 assertions): the pre-rollback snapshot is recorded, blobs survive the rollback, a file the AI created is deleted on rollback and restored on undo, only the latest record is kept
   - `test/snapshot-limit.test.mjs` — source-file snapshots have no size cap (9 assertions): a 10 MB file is still snapshotted, the blob's content matches its sha256 name, no `.tmp-` leftovers, no warnings
+  - `test/client-smoke.test.mjs` — the client module builds without a browser (12 assertions): top level and factory run clean, `apply`/`inject` are returned, the batch-delete registrations are present, and no native `confirm/alert` is used
 - **Destructive tests always point `DSH_HOME` at a temp copy** (`fs.cpSync` of `sessions/` + `storages/`, then `process.env.DSH_HOME = tmp`); real sessions are never touched.
 - **Logs**: host `~/.dsh/logs/desktop-next.log` (plus daily `.jsonl`); every plugin line carries the `[dsh-session-manager]` prefix; client instrumentation only writes to the browser Console (`reportPerf` prints the timing of each step) and never touches disk.
 
@@ -239,7 +249,6 @@ dsh-session-manager/
 1. **File version browser**: list every backup version of a file (time/turn/preview) and pick one to restore manually — the data is all there (manifest + blobs), only the UI is missing.
 2. Text localization: the host's `ctx.locale` service can register entries and follow the UI language.
 3. File tracking for terminal commands: turn-level working-directory snapshots (expensive, needs a tradeoff).
-4. Batch deletion: a multi-select dialog with a list in `shell.overlay`.
 
 ---
 

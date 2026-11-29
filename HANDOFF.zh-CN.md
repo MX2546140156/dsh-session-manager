@@ -338,13 +338,25 @@ v64：**这一行的左右留白太靠边**（用户截图反馈："两边的按
 - 补 `flex: none`，避免卡片变高时这一行被压缩
 - **坑**：这个 CSS 在 `client.js` 里是模板字符串，注释里写反引号（\`）会截断字符串导致 `SyntaxError`，注释中不要用反引号
 
-v65（当前）：**回滚等待提示改用内置组件**（用户反馈："那个转圈动画效果不好，改成 dsh 内置的组件提示"）。
+v65：**回滚等待提示改用内置组件**（用户反馈："那个转圈动画效果不好，改成 dsh 内置的组件提示"）。
 
 - **调研结论**：客户端插件拿不到 `Toast`/`TextShimmer`（不能 import Harness 包），也没有 toast 服务（`cordis_inspect_list` 的 client Service 目录里只有 layout/locale/sessions/slots/theme/timer/uiWorkspace/workspaces）。**唯一可用的内置提示是输入框的 `InputActions.notify(level, text)`**——它渲染官方 notice 条（`InputBar` 里 `notice?.level === 'info'` 的节点，自带圆角底色、`margin-bottom:6px`、12px 字号）
 - **桥接**：注册 `conversation.input.overlay`（scope: session 的列表插槽，standardProps 含 `inputActions` / `sessionId`）一个返回 `null` 的组件 `SessionProgressBridge`，把当前会话的 `notify` 写到**模块级** `seNotice`。注意必须用模块级对象——第一版在闭包里又声明了一个同名 `const`，遮蔽后桥接写不进去，等于没生效
 - **改法**：`seSetProgress(text)` 在桥接可用时调 `notify('info', text)`，自绘浮层只在桥接不可用时兜底（并去掉了 spinner 动画与 `@keyframes`）
 - **清除**：info 级 notice **没有主动清除 API**（`notices` store 只在 `notify` / 状态机 `notice` 效果里被 set，全程没有 set(null)）。利用两点规避：① notice 是**按会话**的，回滚成功后切到子会话，原会话的提示条自然不可见；② 失败路径改发 `error` 级（error 级官方走 toast、不渲染常驻条，同时把残留 info 条替换掉）；③ 从折叠条撤销回到原会话时，用 `notifyWhenReady(originalId, '已撤销回滚…')` 等桥接切过去再改写文案，避免残留"正在…"
 - 兼容：桥接不可用（`inputActions` 没传或输入框未挂载）时自动回退到自绘卡片，功能不丢
+
+v66（当前）：**侧栏批量删除**（用户要求："做侧栏批量删除会话功能吧"）。
+
+- **入口**：`sidebar.footer.action`（设置项旁边的 list 插槽）。一个图标按钮两态切换：空闲＝清单图标（"批量删除会话"），激活＝`全选 / 删除 N / ×`
+- **为什么不用 `sidebar.workspaces.session.row.leading`**：该插槽只在 `!row.archived && !row.blank && showStatus === false` 时渲染（有活跃状态时那一格让给状态点），复选框会时隐时现。改为**把复选框 DOM 注入同一个 16px 行首格**（`row.firstElementChild`，始终存在），并用不透明底色盖住原状态点
+- **点行选择**：`document` 的 capture 阶段 click 监听匹配 `[data-row-key^="session:"]`，`preventDefault` + `stopPropagation` 后切换选中——多选模式下点行不会打开会话。注入的复选框自身 `pointer-events: none`，保证只有一条切换路径
+- **状态**：模块级 `seBatch = { active, selected: Set }` + `seBatchListeners`，**只在内存**（不持久化），避免重启后残留"幽灵选择"；退出激活态时 `seSetBatch` 会清空选中
+- **重挂**：React 重渲染会抹掉注入节点，所以 `syncBatchRows()` 同时挂在 mutation 的 rAF 批次（仅激活时）与状态监听上；observer 里跳过 `.dsh-sd-row-check` 的新增以免自激
+- **删除**：逐个复用已验证的 `/api/session-delete`（含"删目录失败则中止、不制造 stray"的保护）。**某项失败不中断**其余，结束时若失败会弹汇总框，列出成功数与最多 5 条原因
+- **进度/收尾**：`seSetProgress('正在删除 i/n…')` 走内置 notice（v65）；结束后用 `seNoticeTransient`（error 级 → 一次性 Toast）顺带替换掉残留的 info 常驻条——这是目前唯一能"清除"提示条的手段
+- **Esc**：退出多选；但插件自己的对话框打开时（`seDialog !== null`）不响应，交给对话框
+- **测试**：`test/client-smoke.test.mjs` —— 用 Node `vm` + `window`/`document`/React 桩加载 `client.js`，断言顶层与工厂函数无异常、返回 `apply`/`inject`、批量删除的注册代码在位、未使用原生 `confirm/alert`
 
 **工作方式（用户指定）**：以后每次插件更新，用户都会**重启 DSH NEXT 验收**——改完必须提醒重启；v18/v19 用户明确授权由 agent 代为重启。
 
