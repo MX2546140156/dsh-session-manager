@@ -2,7 +2,7 @@
 
 # 会话管理插件（dsh-session-manager）安装与配置说明
 
-> 适用版本：插件 v1.0.21 ｜ DSH（DeepSeek Harness）0.2.x
+> 适用版本：插件 v1.0.22 ｜ DSH（DeepSeek Harness）0.2.x
 > 包名 `dsh-session-manager`，界面显示名「会话管理 / Session Manager」
 
 ---

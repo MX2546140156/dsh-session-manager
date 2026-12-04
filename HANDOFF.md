@@ -385,12 +385,19 @@ v69: **toolbar buttons aligned with the shipped header icons** (user feedback: �
 - **Pin artwork**: instead of a hand-drawn pin, the icon is now the exact `IconPinFillRegular` artwork taken from `dsh-client-ui-primitives` (the same glyph the session list uses in `PinnedIndicator`), path data copied verbatim. Both states (pin / unpin) show the same glyph; the tooltip carries the action and the count
 - Delete keeps `--dsw-alias-state-error-primary` as its idle colour so it still reads as destructive
 
-v70 (current): **pin icon states** (user feedback with a screenshot: 「the pinned and unpinned icons are wrong」).
+v70: **pin icon states** (user feedback with a screenshot: 「the pinned and unpinned icons are wrong」).
 
 - v69 shipped the same filled pin for both states, so the button never showed whether the selection was already pinned — only the tooltip differed. That was my mistake in reading the requirement 「reuse the one from the list」
 - The official convention is read from `PinSessionMenuItem` (and the row's hover pin action): **`pinned ? IconPinFillRegular : IconPinOutlineRegular`** — the icon reflects the **current state**, and the label/tooltip carries the action
 - Fixed accordingly: the batch pin button now renders `SE_PIN_FILL_SVG` when every selected session is already pinned, `SE_PIN_OUTLINE_SVG` otherwise (both path sets copied verbatim from `IconPinFill` / `IconPinOutline`, so they match the list pixel for pixel); the tooltip still says 「置顶（N 个）」 / 「取消置顶（N 个）」
 - Partial selection (some pinned, some not) shows the outline glyph and pins the rest — same rule the per-session menu applies
+
+v71 (current): **「two identical sessions after restarting DSH」** (user report: 「rollback opens a new session via fork, then closing and restarting DSH shows two identical sessions」).
+
+- **Root cause**: `finalizeSettledRollbacks` treated 「the child session is not in the snapshot」 as 「the user deleted it by hand」 and cleared the pending record. At startup the client's session list is still empty (`byId` = {}), so the very first poll wiped a perfectly valid record. With the record gone, the original session stopped being hidden and both copies showed up in the sidebar
+- **Fix — liveness moves to the host**: `/api/session-rollback-list` now checks the **filesystem** for both the child and the original (`findSessionDir`), prunes only the entries that are genuinely gone, and persists the pruned map. The client no longer decides anything from an empty snapshot
+- **Client side**: a missing row in `byId` now means 「not loaded yet」 and the record is kept (`survivors.push`), so the original session stays hidden across restarts until the user either sends a new message or undoes the rollback
+- **Test**: `test/rollback-pending.test.mjs` grew to 18 assertions — deleting the child's directory makes the list drop the entry and rewrites the state file; deleting the original's directory does the same
 
 
 **Working agreement (specified by the user)**: from now on, after every plugin update the user will **restart DSH NEXT for the acceptance check** — always remind them to restart after changes; for v18/v19 the user explicitly authorized the agent to restart on their behalf.

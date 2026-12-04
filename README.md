@@ -4,7 +4,7 @@
 
 The session management plugin for the DSH (DeepSeek Harness) desktop app: **permanently delete sessions, edit & resend, undo rollback**, plus git-style snapshots of the files the AI changes — rolling back a conversation restores the files along with it.
 
-- Current version: **v1.0.21** (internal plugin iteration v70)
+- Current version: **v1.0.22** (internal plugin iteration v71)
 - Target platform: DSH 0.2.x (DeepSeek Harness desktop)
 - No third-party dependencies, no network access, no user configuration
 - For the full version-by-version history and pitfalls, see [`HANDOFF.md`](HANDOFF.md) in the same directory
@@ -191,6 +191,7 @@ For complete instructions on installation, configuration, and troubleshooting, s
 | v68 | Selection toolbar became **icons** (select all / pin / delete / cancel) and gained **batch pin & unpin**; fixed the「工作区」title sliding right in selection mode (the hidden search slot was the flex spacer that kept it left) |
 | v69 | Selection-toolbar buttons now match the shipped header icons exactly (28×28 hit area, `radius-sm`, 16px glyph, hover background, focus ring, 4px gap); the pin button reuses the list's `IconPinFill` artwork |
 | v70 | The pin button follows the official state convention — **filled = pinned, outline = not pinned** (same pair of glyphs `PinSessionMenuItem` uses), so the two states are now distinguishable |
+| v71 | Fixed 「two identical sessions after restarting DSH」: whether the pending rollback is still alive is now decided by the **host** (does the directory exist on disk), not by the client — during startup the client's session list is still empty, so it used to clear a valid record, stop hiding the original session, and leave both copies visible |
 
 ---
 

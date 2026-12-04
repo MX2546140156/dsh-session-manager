@@ -1650,6 +1650,11 @@ window.__ModuleLoader__.load({
     /**
      * 收尾：子会话里出现用户新消息（updatedAt 越过登记时刻）→ 原会话永久删除。
      * updatedAt = max(createdAt, lastPromptAt)，lastPromptAt 只在用户提交消息时推进。
+     *
+     * v71：**不再因为"快照里查不到子会话"就清记录**。启动早期会话列表往往还没
+     * 加载完，byId 是空的，那样会把有效记录当成孤儿清掉——原会话于是不再被隐藏，
+     * 重启后出现两份一样的会话。子会话是否还在，由宿主按磁盘判定（见
+     * /api/session-rollback-list 的 prune）。
      */
     async function finalizeSettledRollbacks(items) {
       if (items.length === 0) return
@@ -1664,8 +1669,8 @@ window.__ModuleLoader__.load({
       for (const item of items) {
         const row = byId[item.childId]
         if (!row) {
-          // 子会话已经不在了（被删/被替换）→ 直接清掉记录，不留垃圾
-          try { await postJsonQuiet('/api/session-rollback-clear', { childId: item.childId }) } catch { /* 忽略 */ }
+          // 列表还没就绪（或该会话暂时不在快照里）：保持原样，继续隐藏原会话
+          survivors.push(item)
           continue
         }
         const settled = typeof item.at === 'number' && typeof row.updatedAt === 'number'

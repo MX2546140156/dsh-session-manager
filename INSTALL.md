@@ -2,7 +2,7 @@
 
 # Session Manager plugin (dsh-session-manager) installation and configuration
 
-> Applies to: plugin v1.0.21 | DSH (DeepSeek Harness) 0.2.x
+> Applies to: plugin v1.0.22 | DSH (DeepSeek Harness) 0.2.x
 > Package name `dsh-session-manager`, UI display name "会话管理 / Session Manager"
 
 ---

@@ -1,6 +1,6 @@
 {
   "name": "dsh-session-manager",
-  "version": "1.0.21",
+  "version": "1.0.22",
   "private": true,
   "type": "module",
   "description": "会话管理：侧栏永久删除会话；用户消息可编辑重发与撤销回滚，AI 改过的文件自动快照、回滚时一并还原",

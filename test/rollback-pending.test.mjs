@@ -88,6 +88,25 @@ check('  列表已清空', (await call('/api/session-rollback-list', {})).json.i
 // 非法参数
 check('非法 id', (await call('/api/session-rollback-begin', { childId: '../x', originalId: A })).code, 400)
 
+// v71：宿主按磁盘判活。子会话目录不在了 → 列表里自动剔除并清理记录
+// （以前是客户端判活，重启早期会话列表还没加载，会把有效记录误清掉，
+//   导致原会话不隐藏、出现两份一样的会话）
+await call('/api/session-rollback-begin', { childId: B, originalId: A, keepSeq: 5, turn: 3 })
+check('重新登记后列表有 1 条', (await call('/api/session-rollback-list', {})).json.items.length, 1)
+fs.rmSync(path.join(tmp, 'sessions', proj, B), { recursive: true, force: true })
+r = await call('/api/session-rollback-list', {})
+check('子会话目录没了 → 列表自动剔除', r.json.items.length, 0)
+const pendingFile = path.join(tmp, 'storages', 'session-manager-rollback.json')
+const pendingRaw = fs.existsSync(pendingFile) ? fs.readFileSync(pendingFile, 'utf8') : ''
+check('  记录文件里也不再有它', pendingRaw.includes(B), false)
+
+// 原会话目录不在了 → 同样剔除（没什么可隐藏/删除的了）
+await call('/api/session-rollback-begin', { childId: B, originalId: A, keepSeq: 5, turn: 3 })
+fs.mkdirSync(path.join(tmp, 'sessions', proj, B), { recursive: true })
+fs.writeFileSync(path.join(tmp, 'sessions', proj, B, 'session.v4.jsonl.zstd'), 'stub')
+fs.rmSync(path.join(tmp, 'sessions', proj, A), { recursive: true, force: true })
+check('原会话目录没了 → 列表自动剔除', (await call('/api/session-rollback-list', {})).json.items.length, 0)
+
 out(`\n${results.filter(Boolean).length}/${results.length} 通过`)
 if (results.some((x) => !x)) process.exitCode = 1
 fs.rmSync(tmp, { recursive: true, force: true })

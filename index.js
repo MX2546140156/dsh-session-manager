@@ -1334,13 +1334,29 @@ export function apply(ctx) {
         return
       }
       const map = readRollbackPending()
-      const items = Object.entries(map).map(([childId, v]) => ({
-        childId,
-        originalId: v?.originalId ?? null,
-        keepSeq: v?.keepSeq ?? null,
-        turn: v?.turn ?? null,
-        at: v?.at ?? null,
-      }))
+      const items = []
+      let pruned = false
+      for (const [childId, v] of Object.entries(map)) {
+        const originalId = v?.originalId ?? null
+        // v71：**是否还活着只在宿主判定**（看磁盘上有没有会话目录）。
+        // 以前客户端拿不到会话列表时会把子会话误判成"已被手动删除"，于是把这条
+        // 待确认记录清掉——原会话不再被隐藏，重启后就出现两份一样的会话。
+        const childAlive = findSessionDir(childId) !== null
+        const originalAlive = originalId !== null && findSessionDir(originalId) !== null
+        if (!childAlive || !originalAlive) {
+          delete map[childId]
+          pruned = true
+          continue
+        }
+        items.push({
+          childId,
+          originalId,
+          keepSeq: v?.keepSeq ?? null,
+          turn: v?.turn ?? null,
+          at: v?.at ?? null,
+        })
+      }
+      if (pruned) writeRollbackPending(map)
       sendJson(res, 200, { ok: true, items })
     },
   })
